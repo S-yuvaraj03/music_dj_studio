@@ -1,0 +1,18 @@
+/// Every navigable destination in the app, defined once.
+///
+/// No widget constructs a route path string directly - navigation always
+/// goes through `context.goToRoute(AppRoute.x)` (see `go_router_x.dart`
+/// extension), keeping route names compile-time-checked and refactor-safe.
+enum AppRoute {
+  splash('/splash'),
+  login('/login'),
+  home('/home'),
+  library('/library'),
+  djStudio('/dj-studio'),
+  settings('/settings');
+
+  const AppRoute(this.path);
+
+  /// The path segment registered with go_router for this route.
+  final String path;
+}

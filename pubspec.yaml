@@ -1,0 +1,80 @@
+name: music_dj_studio
+description: Offline Music Player & DJ Studio - production-grade Flutter app.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Routing (Navigator 2.0)
+  go_router: ^14.2.0
+
+  # State Management
+  flutter_bloc: ^8.1.6
+  equatable: ^2.0.5
+
+  # Dependency Injection (manual registration - see injection_container.dart)
+  get_it: ^7.7.0
+
+  # Local Database (hive_ce: actively-maintained Hive fork, avoids the
+  # original hive_generator's abandoned source_gen ^1.0.0 pin)
+  hive_ce: ^2.10.1
+  hive_ce_flutter: ^2.2.0
+  path: ^1.9.0
+
+  # Networking
+  dio: ^5.4.3
+  connectivity_plus: ^6.0.3
+
+  # Local Preferences & Security
+  shared_preferences: ^2.2.3
+  flutter_secure_storage: ^9.2.2
+
+  # Firebase / Auth (SSO only)
+  firebase_core: ^3.1.0
+  firebase_crashlytics: ^4.0.4
+  firebase_auth: ^5.1.0
+  cloud_firestore: ^5.0.2
+  google_sign_in: ^6.2.1
+  sign_in_with_apple: ^6.1.1
+
+  # Typography & i18n
+  google_fonts: ^6.2.1
+  easy_localization: ^3.0.7
+
+  # File & Media Access
+  file_picker: ^8.0.3
+  permission_handler: ^11.3.1
+  path_provider: ^2.1.3
+
+  # Sharing
+  share_plus: ^9.0.0
+
+  # Models
+  json_annotation: ^4.8.1
+
+  cupertino_icons: ^1.0.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+  flutter_lints: ^4.0.0
+
+  build_runner: ^2.4.6
+  hive_ce_generator: ^1.7.1
+  json_serializable: ^6.11.3
+
+  bloc_test: ^9.1.7
+  mocktail: ^1.0.3
+
+flutter:
+  uses-material-design: true
+  generate: true

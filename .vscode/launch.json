@@ -1,0 +1,30 @@
+{
+    "configurations": [
+        {
+            "name": "Flutter_release",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main.dart",
+            "flutterMode": "release"
+        },
+        {
+            "name": "Flutter_profile",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main.dart",
+            "flutterMode": "profile"
+        },
+        {
+            "name": "Flutter: Run all Tests",
+            "type": "dart",
+            "request": "launch",
+            "program": "./test/"
+        },
+        {
+            "name": "music_dj_studio",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main.dart"
+        },
+    ]
+}

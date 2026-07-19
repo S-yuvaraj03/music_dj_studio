@@ -1,0 +1,38 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - "**/generated/**"
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    # --- Readability / complexity guardrails (SonarQube backs these up in CI) ---
+    avoid_returning_null_for_void: true
+    avoid_multiple_declarations_per_line: true
+    prefer_final_locals: true
+    prefer_final_in_for_each: true
+    avoid_function_literals_in_foreach_calls: true
+    no_leading_underscores_for_local_identifiers: true
+    unnecessary_lambdas: true
+    unnecessary_this: true
+    avoid_positional_boolean_parameters: true
+    always_declare_return_types: true
+    avoid_empty_else: true
+    cascade_invocations: true
+    prefer_relative_imports: true
+
+    # --- Naming / structure ---
+    camel_case_types: true
+    file_names: true
+    package_prefixed_library_names: true
+
+    # --- No magic numbers / no hardcoded strings (paired with our own constants files) ---
+    prefer_single_quotes: true
+    sort_child_properties_last: true
+    use_key_in_widget_constructors: true

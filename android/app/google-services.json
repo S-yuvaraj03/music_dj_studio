@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "461411733295",
+    "project_id": "musicdjstudio",
+    "storage_bucket": "musicdjstudio.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:461411733295:android:a870fbfcb1dee44acf5bda",
+        "android_client_info": {
+          "package_name": "com.example.music_dj_studio"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "461411733295-smdn0ghj0ie9v5r5ophh71ohjc1oe6p6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.music_dj_studio",
+            "certificate_hash": "ecfadb69de1d97874133596cf1c43db0abd16cbe"
+          }
+        },
+        {
+          "client_id": "461411733295-q3g9tt0rrk0p7pnvjiulpgoholcmc64e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBF1dig5iUe0EujY3bKjJYeUDj_jKcvodA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "461411733295-q3g9tt0rrk0p7pnvjiulpgoholcmc64e.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "461411733295-sugi9nmcqlna04ho5m66d6h50ttuk5rl.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.musicDjStudio"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

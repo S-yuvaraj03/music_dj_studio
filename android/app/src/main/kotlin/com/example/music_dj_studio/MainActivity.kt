@@ -29,9 +29,35 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "scanAudioFiles" -> scanAudioFilesOnBackgroundThread(result)
+                "getAlbumArtBytes" -> getAlbumArtBytesOnBackgroundThread(call, result)
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /// Day 5 addition: reads album art bytes from the content:// URI
+    /// produced during scanning, via ContentResolver. Returns null
+    /// (not an error) if no artwork exists for this album - the Dart
+    /// side treats that as "use a fallback color."
+    private fun getAlbumArtBytesOnBackgroundThread(
+        call: io.flutter.plugin.common.MethodCall,
+        result: MethodChannel.Result
+    ) {
+        Thread {
+            val albumArtUri = call.argument<String>("albumArtUri")
+            val bytes: ByteArray? = if (albumArtUri.isNullOrEmpty()) {
+                null
+            } else {
+                try {
+                    contentResolver.openInputStream(Uri.parse(albumArtUri))?.use { it.readBytes() }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            Handler(Looper.getMainLooper()).post {
+                result.success(bytes)
+            }
+        }.start()
     }
 
     /// Runs the MediaStore query on a plain background Thread (no

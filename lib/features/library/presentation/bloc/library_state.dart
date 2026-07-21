@@ -13,13 +13,19 @@ final class LibraryInitial extends LibraryState {
   const LibraryInitial();
 }
 
+/// [isPermanentlyDenied] distinguishes "can still show the system
+/// dialog again" from "must be directed to Settings" - the UI shows a
+/// different action for each (a Grant Access button vs. a popup
+/// explaining they need to enable it manually).
 final class LibraryPermissionDenied extends LibraryState {
-  const LibraryPermissionDenied();
+  const LibraryPermissionDenied({required this.isPermanentlyDenied});
+
+  final bool isPermanentlyDenied;
+
+  @override
+  List<Object?> get props => <Object?>[isPermanentlyDenied];
 }
 
-/// Emitted while scanning - [tracks] holds whatever was already cached
-/// from a previous scan, so the UI can show existing results with a
-/// loading indicator overlaid, rather than a blank screen.
 final class LibraryScanning extends LibraryState {
   const LibraryScanning(this.tracks);
 

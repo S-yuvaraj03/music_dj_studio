@@ -7,6 +7,7 @@ import 'package:music_dj_studio/features/auth/presentation/screens/login_screen.
 import 'package:music_dj_studio/features/dj_studio/presentation/screens/dj_studio_screen.dart';
 import 'package:music_dj_studio/features/home/presentation/screens/home_screen.dart';
 import 'package:music_dj_studio/features/library/presentation/screens/library_screen.dart';
+import 'package:music_dj_studio/features/library/presentation/screens/search_screen.dart';
 import 'package:music_dj_studio/features/settings/presentation/screens/settings_screen.dart';
 import 'package:music_dj_studio/features/splash/presentation/screens/splash_screen.dart';
 
@@ -44,6 +45,11 @@ GoRouter buildAppRouter(AuthStatusNotifier authStatusNotifier) {
         path: AppRoute.login.path,
         builder: (BuildContext context, GoRouterState state) =>
             const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.search.path,
+        builder: (BuildContext context, GoRouterState state) =>
+            const SearchScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (

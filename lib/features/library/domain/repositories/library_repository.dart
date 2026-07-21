@@ -1,23 +1,26 @@
 import 'package:music_dj_studio/core/error/result.dart';
+import 'package:music_dj_studio/features/library/domain/entities/media_permission_status.dart';
 import 'package:music_dj_studio/features/library/domain/entities/track.dart';
 
 /// Contract for scanning and reading the local music library.
 abstract interface class LibraryRepository {
-  /// Requests the platform media permission (Android
-  /// `READ_MEDIA_AUDIO`/`READ_EXTERNAL_STORAGE`, iOS `NSAppleMusicUsageDescription`).
-  /// Returns `true` if granted.
-  Future<Result<bool>> requestMediaPermission();
+  /// Requests the platform media permission. Returns the resulting
+  /// [MediaPermissionStatus] - callers must handle `permanentlyDenied`
+  /// distinctly, since no further system dialog will ever appear for it.
+  Future<Result<MediaPermissionStatus>> requestMediaPermission();
+
+  /// Reads current permission status with no prompt - used to detect a
+  /// permission revoked in system Settings while the app was
+  /// backgrounded.
+  Future<Result<MediaPermissionStatus>> checkMediaPermissionStatus();
+
+  /// Opens the app's system Settings page.
+  Future<Result<void>> openAppSettings();
 
   /// Scans the device for audio files >= 10 seconds, extracts metadata
   /// natively, and persists results to local storage.
-  ///
-  /// When [incremental] is true (default), only files new or changed
-  /// since the last scan are processed - existing entries are left
-  /// untouched, and removed files are pruned. When false, a full rescan
-  /// is performed.
   Future<Result<int>> scanLibrary({bool incremental = true});
 
-  /// Reads all tracks from local storage - no scanning, no network,
-  /// intended to load near-instantly from cache.
+  /// Reads all tracks from local storage - no scanning, no network.
   Future<Result<List<Track>>> getAllTracks();
 }

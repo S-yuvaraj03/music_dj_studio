@@ -28,12 +28,45 @@ private let minDurationMs: Double = 10_000
       switch call.method {
       case "scanAudioFiles":
         self?.scanAudioFiles(result: result)
+      case "getAlbumArtBytes":
+        self?.getAlbumArtBytes(call: call, result: result)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Day 5 addition: iOS has no album-art URI (unlike Android's
+  /// content:// scheme), so we re-look-up the MPMediaItem by its
+  /// persistentID (`trackId`) and pull artwork image data from it.
+  /// Returns nil (not an error) if no artwork exists - the Dart side
+  /// treats that as "use a fallback color."
+  private func getAlbumArtBytes(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let args = call.arguments as? [String: Any?],
+          let trackIdString = args["trackId"] as? String,
+          let persistentId = UInt64(trackIdString) else {
+      result(nil)
+      return
+    }
+
+    DispatchQueue.global(qos: .userInitiated).async {
+      let predicate = MPMediaPropertyPredicate(
+        value: persistentId,
+        forProperty: MPMediaItemPropertyPersistentID
+      )
+      let query = MPMediaQuery.songs()
+      query.addFilterPredicate(predicate)
+
+      let artworkData = query.items?.first?.artwork?
+        .image(at: CGSize(width: 200, height: 200))?
+        .pngData()
+
+      DispatchQueue.main.async {
+        result(artworkData.map { FlutterStandardTypedData(bytes: $0) })
+      }
+    }
   }
 
   /// Queries the user's iPod library via MPMediaQuery on a background

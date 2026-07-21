@@ -4,6 +4,7 @@ import 'package:music_dj_studio/features/library/data/datasources/library_local_
 import 'package:music_dj_studio/features/library/data/datasources/media_permission_datasource.dart';
 import 'package:music_dj_studio/features/library/data/datasources/native_library_scanner.dart';
 import 'package:music_dj_studio/features/library/data/models/track_hive_model.dart';
+import 'package:music_dj_studio/features/library/domain/entities/media_permission_status.dart';
 import 'package:music_dj_studio/features/library/domain/entities/track.dart';
 import 'package:music_dj_studio/features/library/domain/repositories/library_repository.dart';
 
@@ -19,13 +20,30 @@ class LibraryRepositoryImpl implements LibraryRepository {
   final MediaPermissionDataSource _permission;
 
   @override
-  Future<Result<bool>> requestMediaPermission() async {
+  Future<Result<MediaPermissionStatus>> requestMediaPermission() async {
     try {
-      final bool granted = await _permission.requestPermission();
-      return Success(granted);
+      final MediaPermissionStatus status =
+          await _permission.requestPermission();
+      return Success(status);
     } catch (_) {
-      return const Error<bool>(PermissionFailure());
+      return const Error<MediaPermissionStatus>(PermissionFailure());
     }
+  }
+
+  @override
+  Future<Result<MediaPermissionStatus>> checkMediaPermissionStatus() async {
+    try {
+      final MediaPermissionStatus status = await _permission.checkStatus();
+      return Success(status);
+    } catch (_) {
+      return const Error<MediaPermissionStatus>(PermissionFailure());
+    }
+  }
+
+  @override
+  Future<Result<void>> openAppSettings() async {
+    await _permission.openSettings();
+    return const Success<void>(null);
   }
 
   @override

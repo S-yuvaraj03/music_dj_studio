@@ -8,6 +8,7 @@ import 'package:music_dj_studio/core/routing/auth_status_notifier.dart';
 import 'package:music_dj_studio/core/theme/app_theme.dart';
 import 'package:music_dj_studio/core/theme/app_theme_mode.dart';
 import 'package:music_dj_studio/features/auth/data/models/user_profile_hive_model.dart';
+import 'package:music_dj_studio/features/library/data/models/album_override_hive_model.dart';
 import 'package:music_dj_studio/features/library/data/models/track_hive_model.dart';
 import 'package:music_dj_studio/firebase_options.dart';
 
@@ -21,6 +22,7 @@ Future<void> main() async {
   await Hive.initFlutter();
   Hive.registerAdapter(UserProfileHiveAdapter());
   Hive.registerAdapter(TrackHiveAdapter());
+  Hive.registerAdapter(AlbumOverrideHiveAdapter());
 
   await configureDependencies();
 

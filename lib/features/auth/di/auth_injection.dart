@@ -1,5 +1,7 @@
 import 'package:get_it/get_it.dart';
 import 'package:music_dj_studio/core/routing/auth_status_notifier.dart';
+import 'package:music_dj_studio/core/user/current_user_provider.dart';
+import 'package:music_dj_studio/features/auth/data/datasources/auth_current_user_provider_impl.dart';
 import 'package:music_dj_studio/features/auth/data/datasources/auth_local_datasource.dart';
 import 'package:music_dj_studio/features/auth/data/datasources/auth_remote_datasource.dart';
 import 'package:music_dj_studio/features/auth/data/repositories/auth_repository_impl.dart';
@@ -18,6 +20,9 @@ void registerAuthDependencies(GetIt getIt) {
   getIt
     ..registerLazySingleton<AuthRemoteDataSource>(AuthRemoteDataSource.new)
     ..registerLazySingleton<AuthLocalDataSource>(AuthLocalDataSource.new)
+    ..registerLazySingleton<CurrentUserProvider>(
+      () => AuthCurrentUserProviderImpl(getIt<AuthLocalDataSource>()),
+    )
     ..registerLazySingleton<AuthRepository>(
       () => AuthRepositoryImpl(
         getIt<AuthRemoteDataSource>(),

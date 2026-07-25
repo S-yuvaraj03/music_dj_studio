@@ -1,28 +1,39 @@
 import 'package:get_it/get_it.dart';
+import 'package:music_dj_studio/core/user/current_user_provider.dart';
 import 'package:music_dj_studio/features/library/data/datasources/album_art_datasource.dart';
 import 'package:music_dj_studio/features/library/data/datasources/library_browse_local_datasource.dart';
+import 'package:music_dj_studio/features/library/data/datasources/library_engagement_local_datasource.dart';
 import 'package:music_dj_studio/features/library/data/datasources/library_local_datasource.dart';
 import 'package:music_dj_studio/features/library/data/datasources/media_permission_datasource.dart';
 import 'package:music_dj_studio/features/library/data/datasources/native_library_scanner.dart';
 import 'package:music_dj_studio/features/library/data/repositories/library_browse_repository_impl.dart';
+import 'package:music_dj_studio/features/library/data/repositories/library_engagement_repository_impl.dart';
 import 'package:music_dj_studio/features/library/data/repositories/library_repository_impl.dart';
 import 'package:music_dj_studio/features/library/domain/repositories/library_browse_repository.dart';
+import 'package:music_dj_studio/features/library/domain/repositories/library_engagement_repository.dart';
 import 'package:music_dj_studio/features/library/domain/repositories/library_repository.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/add_recent_search_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/check_media_permission_status_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_albums_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_all_tracks_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_artists_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/get_favorite_tracks_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_folders_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/get_most_played_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_recent_searches_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/get_recently_played_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_use_grid_view_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/is_track_favorite_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/open_app_settings_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/record_track_played_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/rename_album_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/reorder_albums_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/request_media_permission_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/scan_library_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/search_tracks_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/set_use_grid_view_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/toggle_favorite_track_usecase.dart';
+import 'package:music_dj_studio/features/library/presentation/bloc/engagement_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/library_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/search_bloc.dart';
@@ -124,6 +135,44 @@ void registerLibraryDependencies(GetIt getIt) {
         searchTracks: getIt<SearchTracksUseCase>(),
         getRecentSearches: getIt<GetRecentSearchesUseCase>(),
         addRecentSearch: getIt<AddRecentSearchUseCase>(),
+      ),
+    )
+    // --- Day 6 additions below (favorites, recently played, most played) ---
+    ..registerLazySingleton<LibraryEngagementLocalDataSource>(
+      LibraryEngagementLocalDataSource.new,
+    )
+    ..registerLazySingleton<LibraryEngagementRepository>(
+      () => LibraryEngagementRepositoryImpl(
+        getIt<LibraryEngagementLocalDataSource>(),
+        getIt<LibraryLocalDataSource>(),
+        getIt<CurrentUserProvider>(),
+      ),
+    )
+    ..registerLazySingleton<IsTrackFavoriteUseCase>(
+      () => IsTrackFavoriteUseCase(getIt<LibraryEngagementRepository>()),
+    )
+    ..registerLazySingleton<ToggleFavoriteTrackUseCase>(
+      () => ToggleFavoriteTrackUseCase(getIt<LibraryEngagementRepository>()),
+    )
+    ..registerLazySingleton<GetFavoriteTracksUseCase>(
+      () => GetFavoriteTracksUseCase(getIt<LibraryEngagementRepository>()),
+    )
+    ..registerLazySingleton<RecordTrackPlayedUseCase>(
+      () => RecordTrackPlayedUseCase(getIt<LibraryEngagementRepository>()),
+    )
+    ..registerLazySingleton<GetRecentlyPlayedUseCase>(
+      () => GetRecentlyPlayedUseCase(getIt<LibraryEngagementRepository>()),
+    )
+    ..registerLazySingleton<GetMostPlayedUseCase>(
+      () => GetMostPlayedUseCase(getIt<LibraryEngagementRepository>()),
+    )
+    ..registerFactory<EngagementBloc>(
+      () => EngagementBloc(
+        getFavoriteTracks: getIt<GetFavoriteTracksUseCase>(),
+        getRecentlyPlayed: getIt<GetRecentlyPlayedUseCase>(),
+        getMostPlayed: getIt<GetMostPlayedUseCase>(),
+        toggleFavoriteTrack: getIt<ToggleFavoriteTrackUseCase>(),
+        recordTrackPlayed: getIt<RecordTrackPlayedUseCase>(),
       ),
     );
 }

@@ -2,6 +2,8 @@ import 'package:get_it/get_it.dart';
 import 'package:music_dj_studio/core/routing/auth_status_notifier.dart';
 import 'package:music_dj_studio/features/auth/di/auth_injection.dart';
 import 'package:music_dj_studio/features/library/di/library_injection.dart';
+import 'package:music_dj_studio/features/player/di/player_injection.dart';
+import 'package:music_dj_studio/features/playlists/di/playlists_injection.dart';
 
 /// Global service locator instance.
 ///
@@ -23,7 +25,9 @@ Future<void> configureDependencies() async {
 
   registerAuthDependencies(getIt);
   registerLibraryDependencies(getIt);
+  registerPlaylistsDependencies(getIt);
+  registerPlayerDependencies(getIt);
 
   // Future feature modules add one line each here, e.g.:
-  //   registerPlayerDependencies(getIt);
+  //   registerEqualizerDependencies(getIt);
 }

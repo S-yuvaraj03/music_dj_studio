@@ -91,9 +91,6 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     _emitFromResult(result, emit);
   }
 
-  /// Shared success/failure -> state mapping, using a switch expression
-  /// on the sealed [Result] type instead of an if/else chain, and keeping
-  /// [AuthStatusNotifier] (routing) in sync every time auth state changes.
   void _emitFromResult(Result<UserProfile> result, Emitter<AuthState> emit) {
     switch (result) {
       case Success<UserProfile>(:final data):

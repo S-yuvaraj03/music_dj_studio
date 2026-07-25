@@ -10,6 +10,11 @@ private let libraryScannerChannel = "com.musicdjstudio/library_scanner"
 /// AppConstants.minTrackDurationSeconds (10s) on the Dart side.
 private let minDurationMs: Double = 10_000
 
+/// Player channel names - must match `playerMethodChannelName` and
+/// `playerEventChannelName` in native_player_datasource.dart exactly.
+private let playerMethodChannel = "com.musicdjstudio/player"
+private let playerEventChannel = "com.musicdjstudio/player_events"
+
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   override func application(
@@ -35,7 +40,69 @@ private let minDurationMs: Double = 10_000
       }
     }
 
+    let playerChannel = FlutterMethodChannel(
+      name: playerMethodChannel,
+      binaryMessenger: controller.binaryMessenger
+    )
+    playerChannel.setMethodCallHandler { call, result in
+      handlePlayerMethodCall(call: call, result: result)
+    }
+
+    let playerEvents = FlutterEventChannel(
+      name: playerEventChannel,
+      binaryMessenger: controller.binaryMessenger
+    )
+    playerEvents.setStreamHandler(PlayerStreamHandler())
+
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func handlePlayerMethodCall(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let manager = PlayerManager.shared
+    switch call.method {
+    case "setQueue":
+      guard let args = call.arguments as? [String: Any],
+            let items = args["items"] as? [[String: Any?]],
+            let startIndex = args["startIndex"] as? Int else {
+        result(nil); return
+      }
+      manager.setQueue(items: items, startIndex: startIndex)
+      result(nil)
+    case "play":
+      manager.play(); result(nil)
+    case "pause":
+      manager.pause(); result(nil)
+    case "stop":
+      manager.stop(); result(nil)
+    case "skipNext":
+      manager.skipToNext(); result(nil)
+    case "skipPrevious":
+      manager.skipToPrevious(); result(nil)
+    case "seekTo":
+      let positionMs = (call.arguments as? [String: Any])?["positionMs"] as? Int ?? 0
+      manager.seekTo(positionMs: positionMs)
+      result(nil)
+    case "setPlaybackSpeed":
+      let speed = (call.arguments as? [String: Any])?["speed"] as? Double ?? 1.0
+      manager.setPlaybackSpeed(speed)
+      result(nil)
+    case "setShuffleModeEnabled":
+      let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool ?? false
+      manager.setShuffleEnabled(enabled)
+      result(nil)
+    case "setRepeatMode":
+      let mode = (call.arguments as? [String: Any])?["mode"] as? String ?? "off"
+      manager.setRepeatMode(mode)
+      result(nil)
+    case "setSleepTimer":
+      let durationMs = (call.arguments as? [String: Any])?["durationMs"] as? Int
+      manager.setSleepTimer(durationMs: durationMs)
+      result(nil)
+    case "getCurrentPosition":
+      result(manager.getCurrentPositionMs())
+    default:
+      result(FlutterMethodNotImplemented)
+    }
   }
 
   /// Day 5 addition: iOS has no album-art URI (unlike Android's
@@ -108,5 +175,19 @@ private let minDurationMs: Double = 10_000
         result(tracks)
       }
     }
+  }
+}
+
+/// Bridges PlayerManager's events to the Dart-side EventChannel stream -
+/// same role as MainActivity's EventChannel.StreamHandler on Android.
+private class PlayerStreamHandler: NSObject, FlutterStreamHandler {
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    PlayerManager.shared.setEventSink(events)
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    PlayerManager.shared.setEventSink(nil)
+    return nil
   }
 }

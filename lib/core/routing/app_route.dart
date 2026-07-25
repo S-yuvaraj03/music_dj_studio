@@ -9,6 +9,7 @@ enum AppRoute {
   home('/home'),
   library('/library'),
   search('/library/search'),
+  player('/player'),
   djStudio('/dj-studio'),
   settings('/settings');
 

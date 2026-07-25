@@ -10,6 +10,9 @@ import 'package:music_dj_studio/features/library/domain/entities/album.dart';
 import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
 import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
 import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import 'package:music_dj_studio/features/library/presentation/bloc/engagement_bloc.dart';
+import 'package:music_dj_studio/features/library/presentation/bloc/engagement_event.dart';
+import 'package:music_dj_studio/features/library/presentation/bloc/engagement_state.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/library_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_event.dart';
@@ -17,9 +20,12 @@ import 'package:music_dj_studio/features/library/presentation/bloc/library_brows
 import 'package:music_dj_studio/features/library/presentation/bloc/library_event.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/library_state.dart';
 import 'package:music_dj_studio/features/library/presentation/widgets/album_art_tile.dart';
+import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
+import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
 
 /// Library tab - now with Songs/Albums/Artists/Folders tabs (Day 5),
-/// building on Day 4's LibraryBloc for the Songs tab.
+/// building on Day 4's LibraryBloc for the Songs tab. Day 6 adds
+/// EngagementBloc so Songs can show/toggle favorites inline.
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
 
@@ -34,6 +40,10 @@ class LibraryScreen extends StatelessWidget {
         BlocProvider<LibraryBrowseBloc>(
           create: (_) =>
               getIt<LibraryBrowseBloc>()..add(const BrowseAlbumsRequested()),
+        ),
+        BlocProvider<EngagementBloc>(
+          create: (_) =>
+              getIt<EngagementBloc>()..add(const EngagementLoadRequested()),
         ),
       ],
       child: const _LibraryTabsView(),
@@ -262,18 +272,54 @@ class _TrackList extends StatelessWidget {
         Expanded(
           child: tracks.isEmpty
               ? const Center(child: Text('No music found on this device.'))
-              : ListView.builder(
-                  itemCount: tracks.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final Track track = tracks[index];
-                    return ListTile(
-                      leading: const Icon(Icons.music_note),
-                      title: Text(track.title, maxLines: 1),
-                      subtitle: Text(
-                        '${track.artist} • ${track.album}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+              : BlocBuilder<EngagementBloc, EngagementState>(
+                  buildWhen: (EngagementState p, EngagementState c) =>
+                      p.favoriteTrackIds != c.favoriteTrackIds,
+                  builder: (BuildContext context, EngagementState state) {
+                    return ListView.builder(
+                      itemCount: tracks.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final Track track = tracks[index];
+                        final bool isFavorite =
+                            state.favoriteTrackIds.contains(track.id);
+
+                        return ListTile(
+                          leading: const Icon(Icons.music_note),
+                          title: Text(track.title, maxLines: 1),
+                          subtitle: Text(
+                            '${track.artist} • ${track.album}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          // Day 7: tapping now starts real playback with
+                          // this list as the queue, at the tapped index.
+                          // Play-count/Recently-Played recording is now
+                          // automatic (PlayerBloc records a play the
+                          // moment a new track becomes current) - the
+                          // manual EngagementTrackTappedForPlayback
+                          // simulate-trigger from Day 6 is no longer
+                          // needed here.
+                          onTap: () => context.read<PlayerBloc>().add(
+                                PlayerQueueRequested(
+                                  tracks: tracks,
+                                  startIndex: index,
+                                ),
+                              ),
+                          trailing: IconButton(
+                            icon: Icon(
+                              isFavorite
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                              color: isFavorite ? Colors.redAccent : null,
+                            ),
+                            onPressed: () => context
+                                .read<EngagementBloc>()
+                                .add(
+                                  EngagementToggleFavoriteRequested(track.id),
+                                ),
+                          ),
+                        );
+                      },
                     );
                   },
                 ),
@@ -348,8 +394,32 @@ class _AlbumsReorderableList extends StatelessWidget {
           leading: const Icon(Icons.album),
           title: Text(album.displayName),
           subtitle: Text('${album.artistName} • ${album.trackCount} tracks'),
-          trailing: const Icon(Icons.drag_handle),
-          onLongPress: () => _showRenameDialog(context, album),
+          // Rename is now an explicit tap target - no longer competing
+          // with drag-to-reorder, which was the cause of a single touch
+          // triggering rename instead of a drag.
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Rename',
+                onPressed: () => _showRenameDialog(context, album),
+              ),
+              // Drag now only starts from this handle, via
+              // ReorderableDragStartListener - the rest of the ListTile
+              // (including the rename button) is free of drag gesture
+              // competition entirely.
+              ReorderableDragStartListener(
+                index: index,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppConstants.spacingSm,
+                  ),
+                  child: Icon(Icons.drag_handle),
+                ),
+              ),
+            ],
+          ),
         );
       },
       onReorder: (int oldIndex, int newIndex) {

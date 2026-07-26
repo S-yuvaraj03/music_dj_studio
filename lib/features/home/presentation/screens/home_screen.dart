@@ -6,8 +6,7 @@ import 'package:music_dj_studio/features/library/domain/entities/track.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/engagement_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/engagement_event.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/engagement_state.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
+import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
 import 'package:music_dj_studio/features/playlists/presentation/screens/playlists_screen.dart';
 
 /// Home tab - now with real content (Day 6), replacing Day 2's
@@ -148,17 +147,11 @@ class _TrackSection extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        // Day 7: tapping now starts real playback,
-                        // queuing this carousel's tracks starting at the
-                        // tapped one. Play-count/Recently-Played
-                        // recording is now automatic via PlayerBloc, so
-                        // the Day 6 manual simulate-trigger is removed.
-                        onTap: () => context.read<PlayerBloc>().add(
-                              PlayerQueueRequested(
-                                tracks: tracks,
-                                startIndex: index,
-                              ),
-                            ),
+                        // Day 8: now dispatches via the shared
+                        // context.playTrackList() helper instead of
+                        // hand-constructing PlayerQueueRequested here -
+                        // same one-line dispatch every list screen uses.
+                        onTap: () => context.playTrackList(tracks, index),
                         trailing: IconButton(
                           icon: Icon(
                             isFavorite ? Icons.favorite : Icons.favorite_border,

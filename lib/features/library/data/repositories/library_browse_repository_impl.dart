@@ -53,6 +53,16 @@ class LibraryBrowseRepositoryImpl implements LibraryBrowseRepository {
   }
 
   @override
+  Future<Result<List<Track>>> getTracksForAlbum(String albumId) async {
+    final List<TrackHiveModel> tracks = await _tracksSource.getAllTracks();
+    final List<Track> matches = tracks
+        .where((TrackHiveModel t) => (t.albumId ?? t.album) == albumId)
+        .map((TrackHiveModel t) => t.toEntity())
+        .toList();
+    return Success(matches);
+  }
+
+  @override
   Future<Result<void>> renameAlbum(String albumId, String newName) async {
     final Map<String, AlbumOverrideHiveModel> overrides =
         await _browseLocal.getAllOverrides();

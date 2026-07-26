@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:music_dj_studio/core/constants/app_constants.dart';
 import 'package:music_dj_studio/core/di/injection_container.dart';
+import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
 import 'package:music_dj_studio/features/library/domain/entities/track.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/search_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/search_event.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/search_state.dart';
+import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
 
 class SearchScreen extends StatelessWidget {
   const SearchScreen({super.key});
@@ -76,14 +78,14 @@ class _SearchViewState extends State<_SearchView> {
             itemCount: state.results.length,
             itemBuilder: (BuildContext context, int index) {
               final Track track = state.results[index];
-              return ListTile(
-                leading: const Icon(Icons.music_note),
-                title: Text(track.title, maxLines: 1),
-                subtitle: Text(
-                  '${track.artist} • ${track.album}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              // Day 8 fix: this row previously had no onTap at all -
+              // that's why tapping a search result didn't play
+              // anything. Now uses the shared TrackListTile +
+              // playTrackList, queuing the full result list so
+              // Next/Previous work naturally from here too.
+              return TrackListTile(
+                track: track,
+                onTap: () => context.playTrackList(state.results, index),
               );
             },
           );

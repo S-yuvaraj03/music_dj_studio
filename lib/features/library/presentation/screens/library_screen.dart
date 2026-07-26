@@ -6,6 +6,7 @@ import 'package:music_dj_studio/core/constants/app_constants.dart';
 import 'package:music_dj_studio/core/di/injection_container.dart';
 import 'package:music_dj_studio/core/routing/app_route.dart';
 import 'package:music_dj_studio/core/routing/app_router_x.dart';
+import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
 import 'package:music_dj_studio/features/library/domain/entities/album.dart';
 import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
 import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
@@ -20,8 +21,7 @@ import 'package:music_dj_studio/features/library/presentation/bloc/library_brows
 import 'package:music_dj_studio/features/library/presentation/bloc/library_event.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/library_state.dart';
 import 'package:music_dj_studio/features/library/presentation/widgets/album_art_tile.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
+import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
 
 /// Library tab - now with Songs/Albums/Artists/Folders tabs (Day 5),
 /// building on Day 4's LibraryBloc for the Songs tab. Day 6 adds
@@ -283,28 +283,9 @@ class _TrackList extends StatelessWidget {
                         final bool isFavorite =
                             state.favoriteTrackIds.contains(track.id);
 
-                        return ListTile(
-                          leading: const Icon(Icons.music_note),
-                          title: Text(track.title, maxLines: 1),
-                          subtitle: Text(
-                            '${track.artist} • ${track.album}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          // Day 7: tapping now starts real playback with
-                          // this list as the queue, at the tapped index.
-                          // Play-count/Recently-Played recording is now
-                          // automatic (PlayerBloc records a play the
-                          // moment a new track becomes current) - the
-                          // manual EngagementTrackTappedForPlayback
-                          // simulate-trigger from Day 6 is no longer
-                          // needed here.
-                          onTap: () => context.read<PlayerBloc>().add(
-                                PlayerQueueRequested(
-                                  tracks: tracks,
-                                  startIndex: index,
-                                ),
-                              ),
+                        return TrackListTile(
+                          track: track,
+                          onTap: () => context.playTrackList(tracks, index),
                           trailing: IconButton(
                             icon: Icon(
                               isFavorite
@@ -370,6 +351,9 @@ class _AlbumsGrid extends StatelessWidget {
       itemBuilder: (BuildContext context, int index) {
         final Album album = albums[index];
         return GestureDetector(
+          // Day 8: tap now opens Album Detail (previously albums had no
+          // way to be "opened" at all - only renamed via long-press).
+          onTap: () => context.pushRoute(AppRoute.albumDetail, extra: album),
           onLongPress: () => _showRenameDialog(context, album),
           child: AlbumArtTile(album: album),
         );
@@ -394,9 +378,11 @@ class _AlbumsReorderableList extends StatelessWidget {
           leading: const Icon(Icons.album),
           title: Text(album.displayName),
           subtitle: Text('${album.artistName} • ${album.trackCount} tracks'),
-          // Rename is now an explicit tap target - no longer competing
-          // with drag-to-reorder, which was the cause of a single touch
-          // triggering rename instead of a drag.
+          // Day 8: tap opens Album Detail. Rename stays an explicit
+          // icon button (not tap or long-press) so it never competes
+          // with either "open album" or drag-to-reorder.
+          onTap: () =>
+              context.pushRoute(AppRoute.albumDetail, extra: album),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[

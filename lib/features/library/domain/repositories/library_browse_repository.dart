@@ -16,6 +16,11 @@ abstract interface class LibraryBrowseRepository {
   /// Android-only - returns an empty list on iOS (see [FolderGroup] doc).
   Future<Result<List<FolderGroup>>> getFolders();
 
+  /// Day 8 addition: every track belonging to [albumId], for the Album
+  /// Detail screen. Same "group cached tracks" responsibility as
+  /// [getAlbums]/[getArtists], so added here rather than a new repository.
+  Future<Result<List<Track>>> getTracksForAlbum(String albumId);
+
   /// Renames an album by writing to the local override layer only - the
   /// underlying files/MediaStore metadata are never touched.
   Future<Result<void>> renameAlbum(String albumId, String newName);

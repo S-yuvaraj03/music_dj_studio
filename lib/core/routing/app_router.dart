@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../features/library/presentation/screens/library_screen.dart';
-import 'app_route.dart';
-import 'auth_status_notifier.dart';
-import '../../features/auth/presentation/screens/login_screen.dart';
-import '../../features/dj_studio/presentation/screens/dj_studio_screen.dart';
-import '../../features/home/presentation/screens/home_screen.dart';
-import '../../features/library/presentation/screens/search_screen.dart';
-import '../../features/player/presentation/screens/player_screen.dart';
-import '../../features/settings/presentation/screens/settings_screen.dart';
-import '../../features/splash/presentation/screens/splash_screen.dart';
-import 'scaffold_with_nav_bar.dart';
+import 'package:music_dj_studio/core/routing/app_route.dart';
+import 'package:music_dj_studio/core/routing/auth_status_notifier.dart';
+import 'package:music_dj_studio/core/routing/scaffold_with_nav_bar.dart';
+import 'package:music_dj_studio/features/auth/presentation/screens/login_screen.dart';
+import 'package:music_dj_studio/features/dj_studio/presentation/screens/dj_studio_screen.dart';
+import 'package:music_dj_studio/features/home/presentation/screens/home_screen.dart';
+import 'package:music_dj_studio/features/library/domain/entities/album.dart';
+import 'package:music_dj_studio/features/library/presentation/screens/album_detail_screen.dart';
+import 'package:music_dj_studio/features/library/presentation/screens/library_screen.dart';
+import 'package:music_dj_studio/features/library/presentation/screens/search_screen.dart';
+import 'package:music_dj_studio/features/player/presentation/screens/player_screen.dart';
+import 'package:music_dj_studio/features/settings/presentation/screens/settings_screen.dart';
+import 'package:music_dj_studio/features/splash/presentation/screens/splash_screen.dart';
 
 /// Builds the app's [GoRouter] instance.
 ///
@@ -51,6 +53,15 @@ GoRouter buildAppRouter(AuthStatusNotifier authStatusNotifier) {
         path: AppRoute.search.path,
         builder: (BuildContext context, GoRouterState state) =>
             const SearchScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.albumDetail.path,
+        // Album is passed via `extra` (context.pushRoute(..., extra: album))
+        // rather than a URL param - keeps the enum-based path pattern
+        // intact while still carrying a full domain object, consistent
+        // with how AppRouterContextX already supports `extra`.
+        builder: (BuildContext context, GoRouterState state) =>
+            AlbumDetailScreen(album: state.extra! as Album),
       ),
       GoRoute(
         path: AppRoute.player.path,

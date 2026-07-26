@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../core/constants/app_constants.dart';
-import '../../../library/domain/entities/track.dart';
-import '../../domain/entities/repeat_mode.dart';
-import '../bloc/player_bloc.dart';
-import '../bloc/player_event.dart';
-import '../bloc/player_state.dart';
+import 'package:music_dj_studio/core/constants/app_constants.dart';
+import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
+import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
+import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
+import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
+import 'package:music_dj_studio/features/player/presentation/bloc/player_state.dart';
+import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
 
 class PlayerScreen extends StatelessWidget {
   const PlayerScreen({super.key});
@@ -31,33 +33,83 @@ class PlayerScreen extends StatelessWidget {
             return const Center(child: Text('Nothing is playing.'));
           }
 
-          return Padding(
-            padding: const EdgeInsets.all(AppConstants.spacingLg),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                const Icon(Icons.music_note, size: 120),
-                const SizedBox(height: AppConstants.spacingLg),
-                Text(
-                  track.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
+          return Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppConstants.spacingLg,
+                  AppConstants.spacingLg,
+                  AppConstants.spacingLg,
+                  0,
                 ),
-                Text(
-                  '${track.artist} • ${track.album}',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  textAlign: TextAlign.center,
+                child: Column(
+                  children: <Widget>[
+                    const Icon(Icons.music_note, size: 96),
+                    const SizedBox(height: AppConstants.spacingMd),
+                    Text(
+                      track.title,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    Text(
+                      '${track.artist} • ${track.album}',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppConstants.spacingMd),
+                    _SeekBar(state: state),
+                    _TransportControls(state: state),
+                    const SizedBox(height: AppConstants.spacingSm),
+                    _SecondaryControls(state: state),
+                  ],
                 ),
-                const SizedBox(height: AppConstants.spacingLg),
-                _SeekBar(state: state),
-                _TransportControls(state: state),
-                const SizedBox(height: AppConstants.spacingMd),
-                _SecondaryControls(state: state),
-              ],
-            ),
+              ),
+              const Divider(height: AppConstants.spacingLg),
+              Expanded(child: _UpNextList(state: state)),
+            ],
           );
         },
       ),
+    );
+  }
+}
+
+class _UpNextList extends StatelessWidget {
+  const _UpNextList({required this.state});
+
+  final PlayerState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Track> tracks = state.queue.tracks;
+    final int currentIndex = state.queue.currentIndex;
+
+    if (tracks.isEmpty) return const SizedBox.shrink();
+
+    return ListView.builder(
+      itemCount: tracks.length + 1,
+      itemBuilder: (BuildContext context, int index) {
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMd,
+              vertical: AppConstants.spacingSm,
+            ),
+            child: Text(
+              'Up Next',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          );
+        }
+        final int trackIndex = index - 1;
+        // Reusing the same TrackListTile every other list in the app
+        // uses - tapping jumps playback straight to this queue index.
+        return TrackListTile(
+          track: tracks[trackIndex],
+          isPlaying: trackIndex == currentIndex,
+          onTap: () => context.playTrackList(tracks, trackIndex),
+        );
+      },
     );
   }
 }

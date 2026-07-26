@@ -78,6 +78,18 @@ private let playerEventChannel = "com.musicdjstudio/player_events"
       manager.skipToNext(); result(nil)
     case "skipPrevious":
       manager.skipToPrevious(); result(nil)
+    case "moveQueueItem":
+      let args = call.arguments as? [String: Any]
+      let fromIndex = args?["fromIndex"] as? Int ?? 0
+      let toIndex = args?["toIndex"] as? Int ?? 0
+      manager.moveQueueItem(fromIndex: fromIndex, toIndex: toIndex)
+      result(nil)
+    case "addToQueue":
+      if let args = call.arguments as? [String: Any],
+         let item = args["item"] as? [String: Any?] {
+        manager.addToQueue(item: item)
+      }
+      result(nil)
     case "seekTo":
       let positionMs = (call.arguments as? [String: Any])?["positionMs"] as? Int ?? 0
       manager.seekTo(positionMs: positionMs)

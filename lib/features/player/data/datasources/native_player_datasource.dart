@@ -45,6 +45,17 @@ class NativePlayerDataSource {
   Future<void> skipToPrevious() =>
       _methodChannel.invokeMethod<void>('skipPrevious');
 
+  Future<void> moveQueueItem(int fromIndex, int toIndex) =>
+      _methodChannel.invokeMethod<void>('moveQueueItem', <String, dynamic>{
+        'fromIndex': fromIndex,
+        'toIndex': toIndex,
+      });
+
+  Future<void> addToQueue(Map<String, String?> item) =>
+      _methodChannel.invokeMethod<void>('addToQueue', <String, dynamic>{
+        'item': item,
+      });
+
   Future<void> seekTo(int positionMs) => _methodChannel.invokeMethod<void>(
         'seekTo',
         <String, dynamic>{'positionMs': positionMs},

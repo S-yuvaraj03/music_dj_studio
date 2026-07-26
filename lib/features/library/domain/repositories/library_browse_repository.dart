@@ -21,6 +21,12 @@ abstract interface class LibraryBrowseRepository {
   /// [getAlbums]/[getArtists], so added here rather than a new repository.
   Future<Result<List<Track>>> getTracksForAlbum(String albumId);
 
+  /// Day 8 addition: every track whose artist credit includes
+  /// [artistName] as one of its split components (see the grouping
+  /// note on `Artist` - "A, B" matches both "A" and "B"). Powers the
+  /// Artist Detail screen.
+  Future<Result<List<Track>>> getTracksForArtist(String artistName);
+
   /// Renames an album by writing to the local override layer only - the
   /// underlying files/MediaStore metadata are never touched.
   Future<Result<void>> renameAlbum(String albumId, String newName);

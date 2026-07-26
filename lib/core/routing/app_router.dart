@@ -7,7 +7,9 @@ import 'package:music_dj_studio/features/auth/presentation/screens/login_screen.
 import 'package:music_dj_studio/features/dj_studio/presentation/screens/dj_studio_screen.dart';
 import 'package:music_dj_studio/features/home/presentation/screens/home_screen.dart';
 import 'package:music_dj_studio/features/library/domain/entities/album.dart';
+import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
 import 'package:music_dj_studio/features/library/presentation/screens/album_detail_screen.dart';
+import 'package:music_dj_studio/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:music_dj_studio/features/library/presentation/screens/library_screen.dart';
 import 'package:music_dj_studio/features/library/presentation/screens/search_screen.dart';
 import 'package:music_dj_studio/features/player/presentation/screens/player_screen.dart';
@@ -62,6 +64,11 @@ GoRouter buildAppRouter(AuthStatusNotifier authStatusNotifier) {
         // with how AppRouterContextX already supports `extra`.
         builder: (BuildContext context, GoRouterState state) =>
             AlbumDetailScreen(album: state.extra! as Album),
+      ),
+      GoRoute(
+        path: AppRoute.artistDetail.path,
+        builder: (BuildContext context, GoRouterState state) =>
+            ArtistDetailScreen(artist: state.extra! as Artist),
       ),
       GoRoute(
         path: AppRoute.player.path,

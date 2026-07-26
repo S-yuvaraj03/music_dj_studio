@@ -11,8 +11,10 @@ import 'package:music_dj_studio/features/player/domain/entities/player_queue.dar
 import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
 import 'package:music_dj_studio/features/player/domain/repositories/player_repository.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/add_bookmark_usecase.dart';
+import 'package:music_dj_studio/features/player/domain/usecases/add_to_queue_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/pause_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/play_queue_usecase.dart';
+import 'package:music_dj_studio/features/player/domain/usecases/reorder_queue_item_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/resume_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/seek_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/set_playback_speed_usecase.dart';
@@ -39,6 +41,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     required SetSleepTimerUseCase setSleepTimer,
     required AddBookmarkUseCase addBookmark,
     required RecordTrackPlayedUseCase recordTrackPlayed,
+    required ReorderQueueItemUseCase reorderQueueItem,
+    required AddToQueueUseCase addToQueue,
   })  : _repository = repository,
         _playQueue = playQueue,
         _pause = pause,
@@ -52,6 +56,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         _setSleepTimer = setSleepTimer,
         _addBookmark = addBookmark,
         _recordTrackPlayed = recordTrackPlayed,
+        _reorderQueueItem = reorderQueueItem,
+        _addToQueue = addToQueue,
         super(const PlayerState()) {
     on<PlayerStreamsSubscribed>(_onStreamsSubscribed);
     on<PlayerQueueRequested>(_onQueueRequested);
@@ -64,6 +70,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerSpeedChanged>(_onSpeedChanged);
     on<PlayerSleepTimerSet>(_onSleepTimerSet);
     on<PlayerBookmarkAdded>(_onBookmarkAdded);
+    on<PlayerQueueItemReordered>(_onQueueItemReordered);
+    on<PlayerTrackAddedToQueue>(_onTrackAddedToQueue);
     on<PlayerStatusChanged>(_onStatusChanged);
     on<PlayerProgressChanged>(_onProgressChanged);
     on<PlayerQueueChanged>(_onQueueChanged);
@@ -82,6 +90,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final SetSleepTimerUseCase _setSleepTimer;
   final AddBookmarkUseCase _addBookmark;
   final RecordTrackPlayedUseCase _recordTrackPlayed;
+  final ReorderQueueItemUseCase _reorderQueueItem;
+  final AddToQueueUseCase _addToQueue;
 
   StreamSubscription<PlaybackStatus>? _statusSub;
   StreamSubscription<PlaybackProgress>? _progressSub;
@@ -208,6 +218,25 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     await _addBookmark(
       AddBookmarkParams(trackId: current.id, label: event.label),
     );
+  }
+
+  Future<void> _onQueueItemReordered(
+    PlayerQueueItemReordered event,
+    Emitter<PlayerState> emit,
+  ) async {
+    await _reorderQueueItem(
+      ReorderQueueItemParams(
+        fromIndex: event.fromIndex,
+        toIndex: event.toIndex,
+      ),
+    );
+  }
+
+  Future<void> _onTrackAddedToQueue(
+    PlayerTrackAddedToQueue event,
+    Emitter<PlayerState> emit,
+  ) async {
+    await _addToQueue(AddToQueueParams(event.track));
   }
 
   void _onStatusChanged(PlayerStatusChanged event, Emitter<PlayerState> emit) {

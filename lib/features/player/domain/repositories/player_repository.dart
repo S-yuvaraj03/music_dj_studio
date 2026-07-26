@@ -20,6 +20,14 @@ abstract interface class PlayerRepository {
   Future<Result<void>> skipToNext();
   Future<Result<void>> skipToPrevious();
 
+  /// Moves the track at [fromIndex] to [toIndex] within the live queue -
+  /// backs the Queue screen's drag-to-reorder.
+  Future<Result<void>> reorderQueueItem(int fromIndex, int toIndex);
+
+  /// Appends [track] to the end of the live queue without interrupting
+  /// current playback - backs "add to queue" from Search.
+  Future<Result<void>> addToQueue(Track track);
+
   Future<Result<void>> setShuffleEnabled(bool enabled);
   Future<Result<void>> setRepeatMode(RepeatMode mode);
   Future<Result<void>> setPlaybackSpeed(double speed);

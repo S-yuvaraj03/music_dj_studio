@@ -83,6 +83,28 @@ final class PlayerBookmarkAdded extends PlayerEvent {
   List<Object?> get props => <Object?>[label];
 }
 
+final class PlayerQueueItemReordered extends PlayerEvent {
+  const PlayerQueueItemReordered({
+    required this.fromIndex,
+    required this.toIndex,
+  });
+
+  final int fromIndex;
+  final int toIndex;
+
+  @override
+  List<Object?> get props => <Object?>[fromIndex, toIndex];
+}
+
+final class PlayerTrackAddedToQueue extends PlayerEvent {
+  const PlayerTrackAddedToQueue(this.track);
+
+  final Track track;
+
+  @override
+  List<Object?> get props => <Object?>[track];
+}
+
 /// Internal - dispatched by the BLoC's own stream subscriptions, not by
 /// widgets, so all state changes still flow through a single event
 /// pipeline rather than calling `emit` directly from a subscription

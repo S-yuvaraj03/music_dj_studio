@@ -63,6 +63,19 @@ class LibraryBrowseRepositoryImpl implements LibraryBrowseRepository {
   }
 
   @override
+  Future<Result<List<Track>>> getTracksForArtist(String artistName) async {
+    final List<TrackHiveModel> tracks = await _tracksSource.getAllTracks();
+    final List<Track> matches = tracks
+        .where(
+          (TrackHiveModel t) =>
+              _splitArtistComponents(t.artist).contains(artistName),
+        )
+        .map((TrackHiveModel t) => t.toEntity())
+        .toList();
+    return Success(matches);
+  }
+
+  @override
   Future<Result<void>> renameAlbum(String albumId, String newName) async {
     final Map<String, AlbumOverrideHiveModel> overrides =
         await _browseLocal.getAllOverrides();
@@ -173,13 +186,42 @@ List<Album> _groupAlbumsInIsolate(_AlbumGroupingInput input) {
   return albums;
 }
 
-/// Runs in a background Isolate.
+/// Splits a raw artist credit string (e.g. "A, B" or "A / B" or
+/// "A - B") into individual artist name components, trimmed and
+/// deduplicated. Shared by both [_groupArtistsInIsolate] and
+/// [LibraryBrowseRepositoryImpl.getTracksForArtist] so the two stay
+/// consistent (DRY) - grouping and lookup must agree on what counts as
+/// "the same artist."
+///
+/// **Known tradeoff, flagged honestly:** splitting on `-` will also
+/// split single artist names that legitimately contain a hyphen (e.g.
+/// "Jay-Z" becomes "Jay" + "Z"). This is the literal behavior requested
+/// (split on `,`, `-`, `/`) - if this turns out to misgroup real artists
+/// in your library, the fix would be to drop `-` from the separator set
+/// or special-case known hyphenated names, but that's a product
+/// decision, not something to silently guess at here.
+List<String> _splitArtistComponents(String raw) {
+  final List<String> parts = raw
+      .split(RegExp(r'[,\-/]'))
+      .map((String s) => s.trim())
+      .where((String s) => s.isNotEmpty)
+      .toList();
+  return parts.isEmpty ? <String>[raw.trim()] : parts;
+}
+
+/// Runs in a background Isolate. Buckets tracks by each individual
+/// artist-name component rather than by the raw credit string - so a
+/// track credited "A, B" now appears under both artist "A" and artist
+/// "B" (and merges with any other track separately credited just "A"),
+/// instead of "A, B" being treated as its own distinct third artist.
 List<Artist> _groupArtistsInIsolate(List<TrackHiveModel> tracks) {
   final Map<String, List<TrackHiveModel>> byArtist =
       <String, List<TrackHiveModel>>{};
 
   for (final TrackHiveModel t in tracks) {
-    byArtist.putIfAbsent(t.artist, () => <TrackHiveModel>[]).add(t);
+    for (final String component in _splitArtistComponents(t.artist)) {
+      byArtist.putIfAbsent(component, () => <TrackHiveModel>[]).add(t);
+    }
   }
 
   return byArtist.entries.map((MapEntry<String, List<TrackHiveModel>> entry) {

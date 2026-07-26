@@ -6,10 +6,12 @@ import 'package:music_dj_studio/features/player/data/datasources/native_player_d
 import 'package:music_dj_studio/features/player/data/repositories/player_repository_impl.dart';
 import 'package:music_dj_studio/features/player/domain/repositories/player_repository.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/add_bookmark_usecase.dart';
+import 'package:music_dj_studio/features/player/domain/usecases/add_to_queue_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/delete_bookmark_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/get_bookmarks_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/pause_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/play_queue_usecase.dart';
+import 'package:music_dj_studio/features/player/domain/usecases/reorder_queue_item_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/resume_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/seek_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/usecases/set_playback_speed_usecase.dart';
@@ -76,6 +78,12 @@ void registerPlayerDependencies(GetIt getIt) {
     ..registerLazySingleton<DeleteBookmarkUseCase>(
       () => DeleteBookmarkUseCase(getIt<PlayerRepository>()),
     )
+    ..registerLazySingleton<ReorderQueueItemUseCase>(
+      () => ReorderQueueItemUseCase(getIt<PlayerRepository>()),
+    )
+    ..registerLazySingleton<AddToQueueUseCase>(
+      () => AddToQueueUseCase(getIt<PlayerRepository>()),
+    )
     ..registerLazySingleton<PlayerBloc>(
       // Singleton (not factory) - the player must survive navigation
       // across the whole app; a single PlayerBloc instance backs both
@@ -94,6 +102,8 @@ void registerPlayerDependencies(GetIt getIt) {
         setSleepTimer: getIt<SetSleepTimerUseCase>(),
         addBookmark: getIt<AddBookmarkUseCase>(),
         recordTrackPlayed: getIt<RecordTrackPlayedUseCase>(),
+        reorderQueueItem: getIt<ReorderQueueItemUseCase>(),
+        addToQueue: getIt<AddToQueueUseCase>(),
       ),
     );
 }

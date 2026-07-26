@@ -7,22 +7,35 @@ import 'package:music_dj_studio/features/library/domain/entities/track.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/search_bloc.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/search_event.dart';
 import 'package:music_dj_studio/features/library/presentation/bloc/search_state.dart';
+import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
+import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
 import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
 
+/// Reused for two distinct contexts, rather than building a second
+/// search UI:
+/// - Default (`addToQueueMode: false`): tapping a result plays it now
+///   (Library/Home/normal search entry points).
+/// - `addToQueueMode: true` (used by the Queue screen): tapping a
+///   result appends it to the live queue instead of interrupting
+///   playback, then returns to the Queue screen.
 class SearchScreen extends StatelessWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({this.addToQueueMode = false, super.key});
+
+  final bool addToQueueMode;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<SearchBloc>(
       create: (_) => getIt<SearchBloc>()..add(const SearchRecentRequested()),
-      child: const _SearchView(),
+      child: _SearchView(addToQueueMode: addToQueueMode),
     );
   }
 }
 
 class _SearchView extends StatefulWidget {
-  const _SearchView();
+  const _SearchView({required this.addToQueueMode});
+
+  final bool addToQueueMode;
 
   @override
   State<_SearchView> createState() => _SearchViewState();
@@ -44,8 +57,10 @@ class _SearchViewState extends State<_SearchView> {
         title: TextField(
           controller: _controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Search title, artist, or album',
+          decoration: InputDecoration(
+            hintText: widget.addToQueueMode
+                ? 'Search a song to add to queue'
+                : 'Search title, artist, or album',
             border: InputBorder.none,
           ),
           onChanged: (String value) =>
@@ -78,14 +93,19 @@ class _SearchViewState extends State<_SearchView> {
             itemCount: state.results.length,
             itemBuilder: (BuildContext context, int index) {
               final Track track = state.results[index];
-              // Day 8 fix: this row previously had no onTap at all -
-              // that's why tapping a search result didn't play
-              // anything. Now uses the shared TrackListTile +
-              // playTrackList, queuing the full result list so
-              // Next/Previous work naturally from here too.
               return TrackListTile(
                 track: track,
-                onTap: () => context.playTrackList(state.results, index),
+                trailing: widget.addToQueueMode
+                    ? const Icon(Icons.playlist_add)
+                    : null,
+                onTap: widget.addToQueueMode
+                    ? () {
+                        context
+                            .read<PlayerBloc>()
+                            .add(PlayerTrackAddedToQueue(track));
+                        Navigator.of(context).pop();
+                      }
+                    : () => context.playTrackList(state.results, index),
               );
             },
           );

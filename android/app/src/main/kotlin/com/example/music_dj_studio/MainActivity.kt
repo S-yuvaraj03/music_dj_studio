@@ -171,6 +171,20 @@ class MainActivity : FlutterActivity() {
             "stop" -> { p.stop(); stopProgressTicker(); result.success(null) }
             "skipNext" -> { p.seekToNextMediaItem(); result.success(null) }
             "skipPrevious" -> { p.seekToPreviousMediaItem(); result.success(null) }
+            "moveQueueItem" -> {
+                val fromIndex = call.argument<Int>("fromIndex") ?: 0
+                val toIndex = call.argument<Int>("toIndex") ?: 0
+                p.moveMediaItem(fromIndex, toIndex)
+                result.success(null)
+            }
+            "addToQueue" -> {
+                @Suppress("UNCHECKED_CAST")
+                val item = call.argument<Map<*, *>>("item")
+                if (item != null) {
+                    p.addMediaItem(buildMediaItem(item))
+                }
+                result.success(null)
+            }
             "seekTo" -> {
                 val positionMs = (call.argument<Number>("positionMs") ?: 0).toLong()
                 p.seekTo(positionMs)

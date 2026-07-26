@@ -84,6 +84,45 @@ class PlayerRepositoryImpl implements PlayerRepository {
   Future<Result<void>> skipToPrevious() => _guarded(_native.skipToPrevious);
 
   @override
+  Future<Result<void>> reorderQueueItem(int fromIndex, int toIndex) async {
+    final Result<void> result = await _guarded(
+      () => _native.moveQueueItem(fromIndex, toIndex),
+    );
+    if (result.isSuccess) {
+      final List<Track> reordered = List<Track>.of(_queue.tracks);
+      final Track moved = reordered.removeAt(fromIndex);
+      reordered.insert(toIndex, moved);
+      // currentIndex is re-synced by native's currentIndexChanged event
+      // right after this, but updating the list eagerly here avoids a
+      // one-frame flash of the old order in the UI.
+      _updateQueue(_queue.copyWith(tracks: reordered));
+    }
+    return result;
+  }
+
+  @override
+  Future<Result<void>> addToQueue(Track track) async {
+    final Map<String, String?> item = <String, String?>{
+      'trackId': track.id,
+      'filePath': track.filePath,
+      'title': track.title,
+      'artist': track.artist,
+      'album': track.album,
+      'albumArtUri': track.albumArtUri,
+      'isRemoteAsset': Platform.isIOS ? 'true' : 'false',
+    };
+    final Result<void> result = await _guarded(
+      () => _native.addToQueue(item),
+    );
+    if (result.isSuccess) {
+      _updateQueue(
+        _queue.copyWith(tracks: <Track>[..._queue.tracks, track]),
+      );
+    }
+    return result;
+  }
+
+  @override
   Future<Result<void>> seekTo(int positionMs) =>
       _guarded(() => _native.seekTo(positionMs));
 

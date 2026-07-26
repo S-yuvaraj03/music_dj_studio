@@ -134,6 +134,38 @@ final class PlayerManager: NSObject {
         player.rate = Float(speed)
     }
 
+    /// **Honest limitation:** AVQueuePlayer has no native "move item"
+    /// API. This reorders our own `orderedItems` array and, if the move
+    /// affects items still ahead in the queue, rebuilds the player's
+    /// queue from the current position - the currently-playing item
+    /// itself is never moved mid-playback. Reordering items that have
+    /// already played (behind the current index) has no visible effect
+    /// on playback and is mostly bookkeeping for the Queue screen's
+    /// list order.
+    func moveQueueItem(fromIndex: Int, toIndex: Int) {
+        guard fromIndex >= 0, fromIndex < orderedItems.count,
+              toIndex >= 0, toIndex < orderedItems.count else { return }
+        let moved = orderedItems.remove(at: fromIndex)
+        orderedItems.insert(moved, at: toIndex)
+
+        guard let current = player.currentItem,
+              let currentOrderedIndex = orderedItems.firstIndex(of: current) else { return }
+        rebuildQueue(startIndex: currentOrderedIndex)
+    }
+
+    /// Appends a track to the end of the queue without interrupting
+    /// current playback.
+    func addToQueue(item: [String: Any?]) {
+        guard let filePath = item["filePath"] as? String,
+              let url = URL(string: filePath) else { return }
+        let newItem = AVPlayerItem(url: url)
+        orderedItems.append(newItem)
+        if let trackId = item["trackId"] as? String {
+            orderedTrackIds.append(trackId)
+        }
+        player.insert(newItem, after: player.items().last)
+    }
+
     func setShuffleEnabled(_ enabled: Bool) {
         shuffleEnabled = enabled
         guard let current = player.currentItem,

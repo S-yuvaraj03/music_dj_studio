@@ -483,6 +483,8 @@ class _ArtistsTab extends StatelessWidget {
               subtitle: Text(
                 '${artist.albumCount} albums • ${artist.trackCount} tracks',
               ),
+              onTap: () =>
+                  context.pushRoute(AppRoute.artistDetail, extra: artist),
             );
           },
         );

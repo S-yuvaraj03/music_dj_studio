@@ -23,6 +23,7 @@ import 'package:music_dj_studio/features/library/domain/usecases/get_most_played
 import 'package:music_dj_studio/features/library/domain/usecases/get_recent_searches_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_recently_played_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_tracks_for_album_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/get_tracks_for_artist_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/get_use_grid_view_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/is_track_favorite_usecase.dart';
 import 'package:music_dj_studio/features/library/domain/usecases/open_app_settings_usecase.dart';
@@ -101,6 +102,9 @@ void registerLibraryDependencies(GetIt getIt) {
     )
     ..registerLazySingleton<GetTracksForAlbumUseCase>(
       () => GetTracksForAlbumUseCase(getIt<LibraryBrowseRepository>()),
+    )
+    ..registerLazySingleton<GetTracksForArtistUseCase>(
+      () => GetTracksForArtistUseCase(getIt<LibraryBrowseRepository>()),
     )
     ..registerLazySingleton<RenameAlbumUseCase>(
       () => RenameAlbumUseCase(getIt<LibraryBrowseRepository>()),

@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:music_dj_studio/core/constants/app_constants.dart';
+import 'package:music_dj_studio/core/di/injection_container.dart';
+import 'package:music_dj_studio/core/usecase/usecase.dart';
 import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
 import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/get_recently_played_usecase.dart';
+import 'package:music_dj_studio/features/library/domain/usecases/get_tracks_for_album_usecase.dart';
 import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
 import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
 import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
 import 'package:music_dj_studio/features/player/presentation/bloc/player_state.dart';
 import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
+import 'package:music_dj_studio/features/player/presentation/screens/queue_screen.dart';
 
 class PlayerScreen extends StatelessWidget {
   const PlayerScreen({super.key});
@@ -23,6 +28,13 @@ class PlayerScreen extends StatelessWidget {
             onPressed: () =>
                 context.read<PlayerBloc>().add(const PlayerBookmarkAdded()),
           ),
+          IconButton(
+            icon: const Icon(Icons.queue_music),
+            tooltip: 'Queue',
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => const QueueScreen()),
+            ),
+          ),
           const _SleepTimerButton(),
         ],
       ),
@@ -33,40 +45,41 @@ class PlayerScreen extends StatelessWidget {
             return const Center(child: Text('Nothing is playing.'));
           }
 
-          return Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppConstants.spacingLg,
-                  AppConstants.spacingLg,
-                  AppConstants.spacingLg,
-                  0,
-                ),
-                child: Column(
-                  children: <Widget>[
-                    const Icon(Icons.music_note, size: 96),
-                    const SizedBox(height: AppConstants.spacingMd),
-                    Text(
-                      track.title,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    Text(
-                      '${track.artist} • ${track.album}',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppConstants.spacingMd),
-                    _SeekBar(state: state),
-                    _TransportControls(state: state),
-                    const SizedBox(height: AppConstants.spacingSm),
-                    _SecondaryControls(state: state),
-                  ],
-                ),
+          return SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(AppConstants.spacingLg),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const SizedBox(height: AppConstants.spacingXl),
+                  const Icon(Icons.music_note, size: 96),
+                  const SizedBox(height: AppConstants.spacingLg),
+                  Text(
+                    track.title,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  Text(
+                    '${track.artist} • ${track.album}',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppConstants.spacingXl),
+                  _SeekBar(state: state),
+                  _TransportControls(state: state),
+                  const SizedBox(height: AppConstants.spacingSm),
+                  _SecondaryControls(state: state),
+                  const SizedBox(height: AppConstants.spacingXl),
+                  // Day 8 revision: replaced the full flooding queue
+                  // list with just a single compact "up next" preview -
+                  // the full list now lives in its own Queue screen,
+                  // reached via the app bar icon above.
+                  _NextUpPreview(state: state),
+                  const SizedBox(height: AppConstants.spacingLg),
+                  _SuggestedTracks(currentTrack: track),
+                ],
               ),
-              const Divider(height: AppConstants.spacingLg),
-              Expanded(child: _UpNextList(state: state)),
-            ],
+            ),
           );
         },
       ),
@@ -74,43 +87,109 @@ class PlayerScreen extends StatelessWidget {
   }
 }
 
-class _UpNextList extends StatelessWidget {
-  const _UpNextList({required this.state});
+/// Shows just the single next track in the queue - not the whole list,
+/// so the player screen isn't flooded. Tapping it opens the full Queue
+/// screen (same destination as the app bar icon).
+class _NextUpPreview extends StatelessWidget {
+  const _NextUpPreview({required this.state});
 
   final PlayerState state;
 
   @override
   Widget build(BuildContext context) {
-    final List<Track> tracks = state.queue.tracks;
-    final int currentIndex = state.queue.currentIndex;
+    final int nextIndex = state.queue.currentIndex + 1;
+    final bool hasNext =
+        state.queue.hasNext && nextIndex < state.queue.tracks.length;
+    if (!hasNext) return const SizedBox.shrink();
 
-    if (tracks.isEmpty) return const SizedBox.shrink();
+    final Track nextTrack = state.queue.tracks[nextIndex];
 
-    return ListView.builder(
-      itemCount: tracks.length + 1,
-      itemBuilder: (BuildContext context, int index) {
-        if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMd,
-              vertical: AppConstants.spacingSm,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppConstants.spacingSm,
+          ),
+          child: Text('Up Next', style: Theme.of(context).textTheme.titleSmall),
+        ),
+        TrackListTile(
+          track: nextTrack,
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(builder: (_) => const QueueScreen()),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Suggests tracks from the same album, falling back to recently
+/// played - a modest, honest recommendation (not a full ML-driven
+/// "smart recommendations" engine), reusing the same two use cases
+/// Album Detail and Home already use, and the same TrackListTile
+/// everywhere else in the app.
+class _SuggestedTracks extends StatelessWidget {
+  const _SuggestedTracks({required this.currentTrack});
+
+  final Track currentTrack;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Track>>(
+      future: _loadSuggestions(),
+      builder: (BuildContext context, AsyncSnapshot<List<Track>> snapshot) {
+        final List<Track> suggestions = snapshot.data ?? <Track>[];
+        if (suggestions.isEmpty) return const SizedBox.shrink();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingSm,
+              ),
+              child: Text(
+                'Suggested for You',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
             ),
-            child: Text(
-              'Up Next',
-              style: Theme.of(context).textTheme.titleSmall,
+            ...suggestions.map(
+              (Track t) => TrackListTile(
+                track: t,
+                onTap: () =>
+                    context.playTrackList(suggestions, suggestions.indexOf(t)),
+              ),
             ),
-          );
-        }
-        final int trackIndex = index - 1;
-        // Reusing the same TrackListTile every other list in the app
-        // uses - tapping jumps playback straight to this queue index.
-        return TrackListTile(
-          track: tracks[trackIndex],
-          isPlaying: trackIndex == currentIndex,
-          onTap: () => context.playTrackList(tracks, trackIndex),
+          ],
         );
       },
     );
+  }
+
+  Future<List<Track>> _loadSuggestions() async {
+    final String? albumId = currentTrack.albumId;
+    final List<Track> sameAlbum = albumId == null
+        ? <Track>[]
+        : (await getIt<GetTracksForAlbumUseCase>()(
+              GetTracksForAlbumParams(albumId),
+            ))
+                .valueOrNull
+                ?.where((Track t) => t.id != currentTrack.id)
+                .toList() ??
+            <Track>[];
+
+    if (sameAlbum.length >= 5) return sameAlbum.take(5).toList();
+
+    final List<Track> recentlyPlayed = (await getIt<GetRecentlyPlayedUseCase>()(
+          const NoParams(),
+        ))
+            .valueOrNull
+            ?.where((Track t) => t.id != currentTrack.id)
+            .toList() ??
+        <Track>[];
+
+    return <Track>[...sameAlbum, ...recentlyPlayed].take(5).toList();
   }
 }
 

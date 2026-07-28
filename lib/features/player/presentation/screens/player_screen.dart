@@ -19,69 +19,81 @@ class PlayerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.bookmark_add_outlined),
-            tooltip: 'Add bookmark',
-            onPressed: () =>
-                context.read<PlayerBloc>().add(const PlayerBookmarkAdded()),
-          ),
-          IconButton(
-            icon: const Icon(Icons.queue_music),
-            tooltip: 'Queue',
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => const QueueScreen()),
+    return BlocListener<PlayerBloc, PlayerState>(
+      listenWhen: (PlayerState previous, PlayerState current) =>
+          current.lastFailure != null &&
+          current.lastFailure != previous.lastFailure,
+      listener: (BuildContext context, PlayerState state) {
+        // This is what was previously invisible - a failed playQueue()
+        // used to just do nothing with zero feedback. Now it surfaces
+        // here as an actual message.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Playback error: ${state.lastFailure!.message}')),
+        );
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          actions: <Widget>[
+            IconButton(
+              icon: const Icon(Icons.bookmark_add_outlined),
+              tooltip: 'Add bookmark',
+              onPressed: () =>
+                  context.read<PlayerBloc>().add(const PlayerBookmarkAdded()),
             ),
-          ),
-          const _SleepTimerButton(),
-        ],
-      ),
-      body: BlocBuilder<PlayerBloc, PlayerState>(
-        builder: (BuildContext context, PlayerState state) {
-          final Track? track = state.queue.currentTrack;
-          if (track == null) {
-            return const Center(child: Text('Nothing is playing.'));
-          }
-
-          return SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(AppConstants.spacingLg),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  const SizedBox(height: AppConstants.spacingXl),
-                  const Icon(Icons.music_note, size: 96),
-                  const SizedBox(height: AppConstants.spacingLg),
-                  Text(
-                    track.title,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    '${track.artist} • ${track.album}',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppConstants.spacingXl),
-                  _SeekBar(state: state),
-                  _TransportControls(state: state),
-                  const SizedBox(height: AppConstants.spacingSm),
-                  _SecondaryControls(state: state),
-                  const SizedBox(height: AppConstants.spacingXl),
-                  // Day 8 revision: replaced the full flooding queue
-                  // list with just a single compact "up next" preview -
-                  // the full list now lives in its own Queue screen,
-                  // reached via the app bar icon above.
-                  _NextUpPreview(state: state),
-                  const SizedBox(height: AppConstants.spacingLg),
-                  _SuggestedTracks(currentTrack: track),
-                ],
+            IconButton(
+              icon: const Icon(Icons.queue_music),
+              tooltip: 'Queue',
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(builder: (_) => const QueueScreen()),
               ),
             ),
-          );
-        },
+            const _SleepTimerButton(),
+          ],
+        ),
+        body: BlocBuilder<PlayerBloc, PlayerState>(
+          builder: (BuildContext context, PlayerState state) {
+            final Track? track = state.queue.currentTrack;
+            if (track == null) {
+              return const Center(child: Text('Nothing is playing.'));
+            }
+
+            return SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(AppConstants.spacingLg),
+                child: Column(
+                  children: <Widget>[
+                    const Icon(Icons.music_note, size: 96),
+                    const SizedBox(height: AppConstants.spacingMd),
+                    Text(
+                      track.title,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    Text(
+                      '${track.artist} • ${track.album}',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppConstants.spacingMd),
+                    _SeekBar(state: state),
+                    _TransportControls(state: state),
+                    const SizedBox(height: AppConstants.spacingSm),
+                    _SecondaryControls(state: state),
+                    const SizedBox(height: AppConstants.spacingLg),
+                    // Day 8 revision: replaced the full flooding queue
+                    // list with just a single compact "up next" preview -
+                    // the full list now lives in its own Queue screen,
+                    // reached via the app bar icon above.
+                    _NextUpPreview(state: state),
+                    const SizedBox(height: AppConstants.spacingLg),
+                    _SuggestedTracks(currentTrack: track),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

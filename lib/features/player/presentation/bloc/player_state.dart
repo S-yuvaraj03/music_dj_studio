@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:music_dj_studio/core/error/failures.dart';
 import 'package:music_dj_studio/features/player/domain/entities/playback_progress.dart';
 import 'package:music_dj_studio/features/player/domain/entities/playback_status.dart';
 import 'package:music_dj_studio/features/player/domain/entities/player_queue.dart';
@@ -13,6 +14,7 @@ class PlayerState extends Equatable {
     this.queue = const PlayerQueue(),
     this.playbackSpeed = 1.0,
     this.sleepTimerEndAt,
+    this.lastFailure,
   });
 
   final PlaybackStatus status;
@@ -20,6 +22,12 @@ class PlayerState extends Equatable {
   final PlayerQueue queue;
   final double playbackSpeed;
   final DateTime? sleepTimerEndAt;
+
+  /// Previously, a failed `playQueue()` call (native channel error,
+  /// etc.) was silently discarded - the screen just showed "Nothing is
+  /// playing" with zero indication anything went wrong. This field is
+  /// what lets the UI surface that failure instead of going silent.
+  final Failure? lastFailure;
 
   bool get isPlaying => status == PlaybackStatus.playing;
   bool get hasActiveTrack => queue.hasCurrent;
@@ -31,6 +39,8 @@ class PlayerState extends Equatable {
     double? playbackSpeed,
     DateTime? sleepTimerEndAt,
     bool clearSleepTimer = false,
+    Failure? lastFailure,
+    bool clearFailure = false,
   }) {
     return PlayerState(
       status: status ?? this.status,
@@ -39,6 +49,7 @@ class PlayerState extends Equatable {
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       sleepTimerEndAt:
           clearSleepTimer ? null : (sleepTimerEndAt ?? this.sleepTimerEndAt),
+      lastFailure: clearFailure ? null : (lastFailure ?? this.lastFailure),
     );
   }
 
@@ -49,5 +60,6 @@ class PlayerState extends Equatable {
         queue,
         playbackSpeed,
         sleepTimerEndAt,
+        lastFailure,
       ];
 }

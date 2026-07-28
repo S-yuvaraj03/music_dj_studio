@@ -124,9 +124,17 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     PlayerQueueRequested event,
     Emitter<PlayerState> emit,
   ) async {
-    await _playQueue(
+    // Previously this discarded the Result entirely - a failed
+    // playQueue() (e.g. a native channel error) would silently do
+    // nothing, which is exactly why "tap a song, nothing plays, no
+    // error" was possible. Now the failure is visible in state instead
+    // of disappearing.
+    final Result<void> result = await _playQueue(
       PlayQueueParams(tracks: event.tracks, startIndex: event.startIndex),
     );
+    if (result case Error<void>(:final failure)) {
+      emit(state.copyWith(lastFailure: failure));
+    }
   }
 
   Future<void> _onPlayPauseToggled(

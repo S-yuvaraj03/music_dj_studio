@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:music_dj_studio/core/error/failures.dart';
 import 'package:music_dj_studio/core/error/result.dart';
 import 'package:music_dj_studio/core/user/current_user_provider.dart';
@@ -14,6 +15,7 @@ import 'package:music_dj_studio/features/player/domain/entities/playback_status.
 import 'package:music_dj_studio/features/player/domain/entities/player_queue.dart';
 import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
 import 'package:music_dj_studio/features/player/domain/repositories/player_repository.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class PlayerRepositoryImpl implements PlayerRepository {
   PlayerRepositoryImpl(
@@ -40,6 +42,20 @@ class PlayerRepositoryImpl implements PlayerRepository {
   @override
   Future<Result<void>> playQueue(List<Track> tracks, int startIndex) async {
     try {
+      // Android 13+ requires POST_NOTIFICATIONS to be granted at
+      // RUNTIME, not just declared in the manifest - without this,
+      // Media3's MediaSessionService silently fails to show its
+      // foreground notification (no crash, no error, it just never
+      // appears). That's exactly what caused playback to stop the
+      // moment the screen locked: the service was never actually
+      // promoted to a true foreground service, so Android throttled it
+      // like any ordinary background service. Only relevant on
+      // Android - iOS has no equivalent runtime notification gate for
+      // this.
+      if (Platform.isAndroid) {
+        await Permission.notification.request();
+      }
+
       final List<Map<String, String?>> items = tracks
           .map(
             (Track t) => <String, String?>{
@@ -63,7 +79,17 @@ class PlayerRepositoryImpl implements PlayerRepository {
 
       _updateQueue(_queue.copyWith(tracks: tracks, currentIndex: startIndex));
       return const Success<void>(null);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      // TEMP DEBUG - the previous bare `catch (_)` discarded the real
+      // exception entirely, which is exactly why a failing playQueue()
+      // looked like "nothing happens, no error" instead of a visible
+      // failure. Run the app, tap a song, and copy anything between
+      // the two "=====" lines from your console/logcat/`flutter logs`
+      // and paste it back.
+      debugPrint('===== PLAYQUEUE FAILED =====');
+      debugPrint('Exception: $e');
+      debugPrint('Stack trace: $stackTrace');
+      debugPrint('===== END PLAYQUEUE DEBUG =====');
       return const Error<void>(NativeChannelFailure());
     }
   }

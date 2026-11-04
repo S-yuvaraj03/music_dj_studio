@@ -1,5 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/auth/data/models/user_profile_hive_model.dart';
+import '../models/user_profile_hive_model.dart';
 
 /// Box name for cached profiles. Centralized here so it's the single
 /// place that changes if we ever need to migrate/rename the box.

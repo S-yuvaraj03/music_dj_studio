@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/playlists/data/models/playlist_hive_model.dart';
+import '../models/playlist_hive_model.dart';
 
 /// Box name is scoped per-user - this is what keeps shared-device
 /// profiles' playlists fully separate.

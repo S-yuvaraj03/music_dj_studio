@@ -2,19 +2,19 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/user/current_user_provider.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/player/data/datasources/bookmark_local_datasource.dart';
-import 'package:music_dj_studio/features/player/data/datasources/native_player_datasource.dart';
-import 'package:music_dj_studio/features/player/data/models/bookmark_hive_model.dart';
-import 'package:music_dj_studio/features/player/domain/entities/bookmark.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_progress.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_status.dart';
-import 'package:music_dj_studio/features/player/domain/entities/player_queue.dart';
-import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
-import 'package:music_dj_studio/features/player/domain/repositories/player_repository.dart';
+import '../../../../core/error/failures.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/user/current_user_provider.dart';
+import '../../../library/domain/entities/track.dart';
+import '../datasources/bookmark_local_datasource.dart';
+import '../datasources/native_player_datasource.dart';
+import '../models/bookmark_hive_model.dart';
+import '../../domain/entities/bookmark.dart';
+import '../../domain/entities/playback_progress.dart';
+import '../../domain/entities/playback_status.dart';
+import '../../domain/entities/player_queue.dart';
+import '../../domain/entities/repeat_mode.dart';
+import '../../domain/repositories/player_repository.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class PlayerRepositoryImpl implements PlayerRepository {

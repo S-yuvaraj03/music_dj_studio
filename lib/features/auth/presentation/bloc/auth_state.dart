@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/features/auth/domain/entities/user_profile.dart';
+import '../../../../core/error/failures.dart';
+import '../../domain/entities/user_profile.dart';
 
 sealed class AuthState extends Equatable {
   const AuthState();

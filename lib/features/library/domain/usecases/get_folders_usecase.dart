@@ -1,7 +1,7 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
-import 'package:music_dj_studio/features/library/domain/repositories/library_browse_repository.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../entities/folder_group.dart';
+import '../repositories/library_browse_repository.dart';
 
 /// Android-only - see [FolderGroup] doc comment.
 class GetFoldersUseCase implements UseCase<List<FolderGroup>, NoParams> {

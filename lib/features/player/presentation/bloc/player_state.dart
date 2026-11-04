@@ -1,8 +1,8 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_progress.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_status.dart';
-import 'package:music_dj_studio/features/player/domain/entities/player_queue.dart';
+import '../../../../core/error/failures.dart';
+import '../../domain/entities/playback_progress.dart';
+import '../../domain/entities/playback_status.dart';
+import '../../domain/entities/player_queue.dart';
 
 /// Single cohesive state - same pattern as `LibraryBrowseState`: status,
 /// progress, and queue are three independently-updating facets of "what

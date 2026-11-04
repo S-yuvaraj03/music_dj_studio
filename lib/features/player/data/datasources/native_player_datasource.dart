@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_progress.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_status.dart';
+import '../../domain/entities/playback_progress.dart';
+import '../../domain/entities/playback_status.dart';
 
 /// Channel names - must match exactly on the Android (Kotlin) and iOS
 /// (Swift) sides.

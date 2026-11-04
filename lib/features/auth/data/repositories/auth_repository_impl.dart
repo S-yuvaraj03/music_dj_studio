@@ -1,11 +1,11 @@
 import 'package:firebase_core/firebase_core.dart';
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/auth/data/datasources/auth_local_datasource.dart';
-import 'package:music_dj_studio/features/auth/data/datasources/auth_remote_datasource.dart';
-import 'package:music_dj_studio/features/auth/data/models/user_profile_hive_model.dart';
-import 'package:music_dj_studio/features/auth/domain/entities/user_profile.dart';
-import 'package:music_dj_studio/features/auth/domain/repositories/auth_repository.dart';
+import '../../../../core/error/failures.dart';
+import '../../../../core/error/result.dart';
+import '../datasources/auth_local_datasource.dart';
+import '../datasources/auth_remote_datasource.dart';
+import '../models/user_profile_hive_model.dart';
+import '../../domain/entities/user_profile.dart';
+import '../../domain/repositories/auth_repository.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   const AuthRepositoryImpl(this._remote, this._local);

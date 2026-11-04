@@ -1,6 +1,6 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/auth/domain/entities/sso_provider.dart';
-import 'package:music_dj_studio/features/auth/domain/entities/user_profile.dart';
+import '../../domain/entities/sso_provider.dart';
+import '../../domain/entities/user_profile.dart';
 
 /// Hive-storable representation of [UserProfile].
 ///

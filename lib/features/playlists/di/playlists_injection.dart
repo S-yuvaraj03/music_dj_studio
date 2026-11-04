@@ -1,19 +1,19 @@
 import 'package:get_it/get_it.dart';
-import 'package:music_dj_studio/core/user/current_user_provider.dart';
-import 'package:music_dj_studio/features/playlists/data/datasources/playlist_local_datasource.dart';
-import 'package:music_dj_studio/features/playlists/data/datasources/playlist_remote_datasource.dart';
-import 'package:music_dj_studio/features/playlists/data/repositories/playlist_repository_impl.dart';
-import 'package:music_dj_studio/features/playlists/domain/repositories/playlist_repository.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/add_track_to_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/create_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/delete_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/get_playlists_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/remove_track_from_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/rename_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/reorder_playlist_tracks_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/reorder_playlists_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/toggle_favorite_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/presentation/bloc/playlists_bloc.dart';
+import '../../../core/user/current_user_provider.dart';
+import '../data/datasources/playlist_local_datasource.dart';
+import '../data/datasources/playlist_remote_datasource.dart';
+import '../data/repositories/playlist_repository_impl.dart';
+import '../domain/repositories/playlist_repository.dart';
+import '../domain/usecases/add_track_to_playlist_usecase.dart';
+import '../domain/usecases/create_playlist_usecase.dart';
+import '../domain/usecases/delete_playlist_usecase.dart';
+import '../domain/usecases/get_playlists_usecase.dart';
+import '../domain/usecases/remove_track_from_playlist_usecase.dart';
+import '../domain/usecases/rename_playlist_usecase.dart';
+import '../domain/usecases/reorder_playlist_tracks_usecase.dart';
+import '../domain/usecases/reorder_playlists_usecase.dart';
+import '../domain/usecases/toggle_favorite_playlist_usecase.dart';
+import '../presentation/bloc/playlists_bloc.dart';
 
 /// Registers every Playlists-feature dependency. Called once from
 /// `core/di/injection_container.dart`'s `configureDependencies`.

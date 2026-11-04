@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/user/current_user_provider.dart';
-import 'package:music_dj_studio/features/playlists/data/datasources/playlist_local_datasource.dart';
-import 'package:music_dj_studio/features/playlists/data/datasources/playlist_remote_datasource.dart';
-import 'package:music_dj_studio/features/playlists/data/models/playlist_hive_model.dart';
-import 'package:music_dj_studio/features/playlists/domain/entities/playlist.dart';
-import 'package:music_dj_studio/features/playlists/domain/repositories/playlist_repository.dart';
+import '../../../../core/error/failures.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/user/current_user_provider.dart';
+import '../datasources/playlist_local_datasource.dart';
+import '../datasources/playlist_remote_datasource.dart';
+import '../models/playlist_hive_model.dart';
+import '../../domain/entities/playlist.dart';
+import '../../domain/repositories/playlist_repository.dart';
 
 class PlaylistRepositoryImpl implements PlaylistRepository {
   const PlaylistRepositoryImpl(

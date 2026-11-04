@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/core/routing/app_route.dart';
-import 'package:music_dj_studio/core/routing/app_router_x.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_event.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_state.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/routing/app_route.dart';
+import '../../../../core/routing/app_router_x.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../auth/presentation/bloc/auth_event.dart';
+import '../../../auth/presentation/bloc/auth_state.dart';
 
 /// Checks for a cached profile with zero network calls (offline-first
 /// login model) and navigates to Home or Login accordingly. This is the

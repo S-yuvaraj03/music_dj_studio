@@ -1,10 +1,10 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/player/domain/entities/bookmark.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_progress.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_status.dart';
-import 'package:music_dj_studio/features/player/domain/entities/player_queue.dart';
-import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
+import '../../../../core/error/result.dart';
+import '../../../library/domain/entities/track.dart';
+import '../entities/bookmark.dart';
+import '../entities/playback_progress.dart';
+import '../entities/playback_status.dart';
+import '../entities/player_queue.dart';
+import '../entities/repeat_mode.dart';
 
 /// Contract for all playback control and state observation. The
 /// implementation wraps the native Method/Event Channel engine - no

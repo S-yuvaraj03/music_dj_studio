@@ -1,5 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/library/data/models/album_override_hive_model.dart';
+import '../models/album_override_hive_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String albumOverridesBoxName = 'album_overrides';

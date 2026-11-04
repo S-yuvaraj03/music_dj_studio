@@ -1,5 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/player/data/models/bookmark_hive_model.dart';
+import '../models/bookmark_hive_model.dart';
 
 String _boxNameForUser(String userId) => 'bookmarks_$userId';
 

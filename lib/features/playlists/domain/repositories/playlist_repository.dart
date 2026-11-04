@@ -1,5 +1,5 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/playlists/domain/entities/playlist.dart';
+import '../../../../core/error/result.dart';
+import '../entities/playlist.dart';
 
 abstract interface class PlaylistRepository {
   Future<Result<List<Playlist>>> getPlaylists();

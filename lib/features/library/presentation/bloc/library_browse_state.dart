@@ -1,8 +1,8 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
-import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
-import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
+import '../../../../core/error/failures.dart';
+import '../../domain/entities/album.dart';
+import '../../domain/entities/artist.dart';
+import '../../domain/entities/folder_group.dart';
 
 /// Deliberately a single concrete state (not a sealed hierarchy) - the
 /// Browse screen holds three independent lists (Albums/Artists/Folders)

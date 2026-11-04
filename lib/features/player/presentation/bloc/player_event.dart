@@ -1,8 +1,8 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_progress.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_status.dart';
-import 'package:music_dj_studio/features/player/domain/entities/player_queue.dart';
+import '../../../library/domain/entities/track.dart';
+import '../../domain/entities/playback_progress.dart';
+import '../../domain/entities/playback_status.dart';
+import '../../domain/entities/player_queue.dart';
 
 sealed class PlayerEvent extends Equatable {
   const PlayerEvent();

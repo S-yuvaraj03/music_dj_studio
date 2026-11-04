@@ -1,18 +1,18 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/entities/playlist.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/add_track_to_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/create_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/delete_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/get_playlists_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/remove_track_from_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/rename_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/reorder_playlist_tracks_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/reorder_playlists_usecase.dart';
-import 'package:music_dj_studio/features/playlists/domain/usecases/toggle_favorite_playlist_usecase.dart';
-import 'package:music_dj_studio/features/playlists/presentation/bloc/playlists_event.dart';
-import 'package:music_dj_studio/features/playlists/presentation/bloc/playlists_state.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../domain/entities/playlist.dart';
+import '../../domain/usecases/add_track_to_playlist_usecase.dart';
+import '../../domain/usecases/create_playlist_usecase.dart';
+import '../../domain/usecases/delete_playlist_usecase.dart';
+import '../../domain/usecases/get_playlists_usecase.dart';
+import '../../domain/usecases/remove_track_from_playlist_usecase.dart';
+import '../../domain/usecases/rename_playlist_usecase.dart';
+import '../../domain/usecases/reorder_playlist_tracks_usecase.dart';
+import '../../domain/usecases/reorder_playlists_usecase.dart';
+import '../../domain/usecases/toggle_favorite_playlist_usecase.dart';
+import 'playlists_event.dart';
+import 'playlists_state.dart';
 
 class PlaylistsBloc extends Bloc<PlaylistsEvent, PlaylistsState> {
   PlaylistsBloc({

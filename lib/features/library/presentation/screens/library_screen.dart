@@ -2,26 +2,27 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/core/routing/app_route.dart';
-import 'package:music_dj_studio/core/routing/app_router_x.dart';
-import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
-import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
-import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_bloc.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_state.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_bloc.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_bloc.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_state.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_state.dart';
-import 'package:music_dj_studio/features/library/presentation/widgets/album_art_tile.dart';
-import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/routing/app_route.dart';
+import '../../../../core/routing/app_router_x.dart';
+import '../../../../core/widgets/track_list_tile.dart';
+import '../../domain/entities/album.dart';
+import '../../domain/entities/artist.dart';
+import '../../domain/entities/folder_group.dart';
+import '../../domain/entities/track.dart';
+import '../bloc/engagement_bloc.dart';
+import '../bloc/engagement_event.dart';
+import '../bloc/engagement_state.dart';
+import '../bloc/library_bloc.dart';
+import '../bloc/library_browse_bloc.dart';
+import '../bloc/library_browse_event.dart';
+import '../bloc/library_browse_state.dart';
+import '../bloc/library_event.dart';
+import '../bloc/library_state.dart';
+import '../widgets/album_art_tile.dart';
+import '../../../player/presentation/player_context_x.dart';
+import '../../../playlists/presentation/widgets/add_to_playlist_sheet.dart';
 
 /// Library tab - now with Songs/Albums/Artists/Folders tabs (Day 5),
 /// building on Day 4's LibraryBloc for the Songs tab. Day 6 adds
@@ -258,47 +259,96 @@ class _PermissionDeniedView extends StatelessWidget {
   }
 }
 
-class _TrackList extends StatelessWidget {
+class _TrackList extends StatefulWidget {
   const _TrackList({required this.tracks, required this.showLoading});
 
   final List<Track> tracks;
   final bool showLoading;
 
   @override
+  State<_TrackList> createState() => _TrackListState();
+}
+
+class _TrackListState extends State<_TrackList> {
+  final Set<String> _selectedIds = <String>{};
+
+  bool get _isSelecting => _selectedIds.isNotEmpty;
+
+  void _toggleSelection(String trackId) {
+    setState(() {
+      if (!_selectedIds.remove(trackId)) {
+        _selectedIds.add(trackId);
+      }
+    });
+  }
+
+  void _clearSelection() => setState(_selectedIds.clear);
+
+  @override
   Widget build(BuildContext context) {
     return Column(
       children: <Widget>[
-        if (showLoading) const LinearProgressIndicator(),
+        if (widget.showLoading) const LinearProgressIndicator(),
+        if (_isSelecting) _SelectionToolbar(
+          selectedCount: _selectedIds.length,
+          onCancel: _clearSelection,
+          onAddToFavorites: () => _bulkAddToFavorites(context),
+          onAddToPlaylist: () => _bulkAddToPlaylist(context),
+        ),
         Expanded(
-          child: tracks.isEmpty
+          child: widget.tracks.isEmpty
               ? const Center(child: Text('No music found on this device.'))
               : BlocBuilder<EngagementBloc, EngagementState>(
                   buildWhen: (EngagementState p, EngagementState c) =>
                       p.favoriteTrackIds != c.favoriteTrackIds,
                   builder: (BuildContext context, EngagementState state) {
                     return ListView.builder(
-                      itemCount: tracks.length,
+                      itemCount: widget.tracks.length,
                       itemBuilder: (BuildContext context, int index) {
-                        final Track track = tracks[index];
+                        final Track track = widget.tracks[index];
                         final bool isFavorite =
                             state.favoriteTrackIds.contains(track.id);
+                        final bool isSelected =
+                            _selectedIds.contains(track.id);
 
                         return TrackListTile(
                           track: track,
-                          onTap: () => context.playTrackList(tracks, index),
-                          trailing: IconButton(
-                            icon: Icon(
-                              isFavorite
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
-                              color: isFavorite ? Colors.redAccent : null,
-                            ),
-                            onPressed: () => context
-                                .read<EngagementBloc>()
-                                .add(
-                                  EngagementToggleFavoriteRequested(track.id),
+                          selected: isSelected,
+                          leadingOverride: _isSelecting
+                              ? Checkbox(
+                                  value: isSelected,
+                                  onChanged: (_) =>
+                                      _toggleSelection(track.id),
+                                )
+                              : null,
+                          onTap: _isSelecting
+                              ? () => _toggleSelection(track.id)
+                              : () => context.playTrackList(
+                                    widget.tracks,
+                                    index,
+                                  ),
+                          // Long-press enters multi-select mode - same
+                          // gesture convention already used for rename
+                          // actions elsewhere in Library.
+                          onLongPress: () => _toggleSelection(track.id),
+                          trailing: _isSelecting
+                              ? null
+                              : IconButton(
+                                  icon: Icon(
+                                    isFavorite
+                                        ? Icons.favorite
+                                        : Icons.favorite_border,
+                                    color:
+                                        isFavorite ? Colors.redAccent : null,
+                                  ),
+                                  onPressed: () => context
+                                      .read<EngagementBloc>()
+                                      .add(
+                                        EngagementToggleFavoriteRequested(
+                                          track.id,
+                                        ),
+                                      ),
                                 ),
-                          ),
                         );
                       },
                     );
@@ -306,6 +356,90 @@ class _TrackList extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+
+  /// Bulk-favorites the selection. Deliberately only toggles tracks that
+  /// are NOT already favorited - EngagementToggleFavoriteRequested is a
+  /// toggle, not a "set favorited," so blindly looping it over a
+  /// selection that mixes favorited and non-favorited tracks would
+  /// un-favorite the ones already favorited. This is exactly the kind
+  /// of bug proper exception/edge-case handling is meant to catch.
+  void _bulkAddToFavorites(BuildContext context) {
+    final EngagementBloc bloc = context.read<EngagementBloc>();
+    final Set<String> alreadyFavorited = bloc.state.favoriteTrackIds;
+    int added = 0;
+
+    for (final String trackId in _selectedIds) {
+      try {
+        if (!alreadyFavorited.contains(trackId)) {
+          bloc.add(EngagementToggleFavoriteRequested(trackId));
+          added++;
+        }
+      } catch (_) {
+        // Individual failures don't abort the rest of the loop - each
+        // track is independent.
+      }
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          added == 0
+              ? 'Selected songs were already in Favorites'
+              : '$added song${added == 1 ? '' : 's'} added to Favorites',
+        ),
+      ),
+    );
+    _clearSelection();
+  }
+
+  Future<void> _bulkAddToPlaylist(BuildContext context) async {
+    final List<String> ids = _selectedIds.toList();
+    _clearSelection();
+    await showAddToPlaylistSheet(context, trackIds: ids);
+  }
+}
+
+class _SelectionToolbar extends StatelessWidget {
+  const _SelectionToolbar({
+    required this.selectedCount,
+    required this.onCancel,
+    required this.onAddToFavorites,
+    required this.onAddToPlaylist,
+  });
+
+  final int selectedCount;
+  final VoidCallback onCancel;
+  final VoidCallback onAddToFavorites;
+  final VoidCallback onAddToPlaylist;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingSm,
+          vertical: AppConstants.spacingXs,
+        ),
+        child: Row(
+          children: <Widget>[
+            IconButton(icon: const Icon(Icons.close), onPressed: onCancel),
+            Expanded(child: Text('$selectedCount selected')),
+            IconButton(
+              icon: const Icon(Icons.favorite_border),
+              tooltip: 'Add to Favorites',
+              onPressed: onAddToFavorites,
+            ),
+            IconButton(
+              icon: const Icon(Icons.playlist_add),
+              tooltip: 'Add to Playlist',
+              onPressed: onAddToPlaylist,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

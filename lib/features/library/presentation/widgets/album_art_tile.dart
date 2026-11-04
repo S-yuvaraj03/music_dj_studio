@@ -1,11 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/core/utils/album_art_color_extractor.dart';
-import 'package:music_dj_studio/features/library/data/datasources/album_art_datasource.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/utils/album_art_color_extractor.dart';
+import '../../data/datasources/album_art_datasource.dart';
+import '../../domain/entities/album.dart';
 
 /// Displays an album's art with a dynamically-extracted accent color.
 ///

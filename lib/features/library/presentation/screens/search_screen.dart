@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/search_bloc.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/search_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/search_state.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
-import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/widgets/track_list_tile.dart';
+import '../../domain/entities/track.dart';
+import '../bloc/search_bloc.dart';
+import '../bloc/search_event.dart';
+import '../bloc/search_state.dart';
+import '../../../player/presentation/bloc/player_bloc.dart';
+import '../../../player/presentation/bloc/player_event.dart';
+import '../../../player/presentation/player_context_x.dart';
 
 /// Reused for two distinct contexts, rather than building a second
 /// search UI:

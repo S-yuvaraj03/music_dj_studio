@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import '../../domain/entities/track.dart';
 
 class EngagementState extends Equatable {
   const EngagementState({

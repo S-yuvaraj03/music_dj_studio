@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/features/playlists/domain/entities/playlist.dart';
-import 'package:music_dj_studio/features/playlists/presentation/bloc/playlists_bloc.dart';
-import 'package:music_dj_studio/features/playlists/presentation/bloc/playlists_event.dart';
-import 'package:music_dj_studio/features/playlists/presentation/bloc/playlists_state.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../domain/entities/playlist.dart';
+import '../bloc/playlists_bloc.dart';
+import '../bloc/playlists_event.dart';
+import '../bloc/playlists_state.dart';
+import 'playlist_detail_screen.dart';
 
 class PlaylistsScreen extends StatelessWidget {
   const PlaylistsScreen({super.key});
@@ -116,6 +117,11 @@ class _PlaylistReorderableList extends StatelessWidget {
             leading: const Icon(Icons.queue_music),
             title: Text(playlist.name),
             subtitle: Text('${playlist.trackCount} tracks'),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => PlaylistDetailScreen(playlist: playlist),
+              ),
+            ),
             onLongPress: () => _showRenameDialog(context, playlist),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-import 'package:music_dj_studio/features/playlists/data/models/playlist_hive_model.dart';
+import '../models/playlist_hive_model.dart';
 
 /// Syncs playlist changes to Firestore under `users/{userId}/playlists`,
 /// so preferences can be restored on a new device (see Settings ->

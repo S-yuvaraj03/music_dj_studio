@@ -1,14 +1,14 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_favorite_tracks_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_most_played_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_recently_played_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/record_track_played_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/toggle_favorite_track_usecase.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_state.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../domain/entities/track.dart';
+import '../../domain/usecases/get_favorite_tracks_usecase.dart';
+import '../../domain/usecases/get_most_played_usecase.dart';
+import '../../domain/usecases/get_recently_played_usecase.dart';
+import '../../domain/usecases/record_track_played_usecase.dart';
+import '../../domain/usecases/toggle_favorite_track_usecase.dart';
+import 'engagement_event.dart';
+import 'engagement_state.dart';
 
 class EngagementBloc extends Bloc<EngagementEvent, EngagementState> {
   EngagementBloc({

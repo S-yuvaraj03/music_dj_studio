@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_bloc.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/engagement_state.dart';
-import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
-import 'package:music_dj_studio/features/playlists/presentation/screens/playlists_screen.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../library/domain/entities/track.dart';
+import '../../../library/presentation/bloc/engagement_bloc.dart';
+import '../../../library/presentation/bloc/engagement_event.dart';
+import '../../../library/presentation/bloc/engagement_state.dart';
+import '../../../player/presentation/player_context_x.dart';
+import '../../../playlists/presentation/bloc/playlists_bloc.dart';
+import '../../../playlists/presentation/bloc/playlists_event.dart';
+import '../../../playlists/presentation/screens/playlists_screen.dart';
 
 /// Home tab - now with real content (Day 6), replacing Day 2's
 /// placeholder as planned: Favorites, Recently Played, Most Played, and
@@ -34,6 +36,11 @@ class _HomeView extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Home'),
         actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.playlist_add),
+            tooltip: 'New Playlist',
+            onPressed: () => _showCreatePlaylistDialog(context),
+          ),
           IconButton(
             icon: const Icon(Icons.queue_music),
             tooltip: 'Playlists',
@@ -81,6 +88,44 @@ class _HomeView extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+
+  void _showCreatePlaylistDialog(BuildContext context) {
+    final TextEditingController controller = TextEditingController();
+
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('New playlist'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'Playlist name'),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final String name = controller.text.trim();
+                if (name.isNotEmpty) {
+                  // Reuses the same PlaylistsBloc/PlaylistsCreateRequested
+                  // event the full Playlists screen already uses (Day 6) -
+                  // no new business logic, just a quicker entry point to
+                  // the existing capability.
+                  getIt<PlaylistsBloc>().add(PlaylistsCreateRequested(name));
+                }
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Create'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

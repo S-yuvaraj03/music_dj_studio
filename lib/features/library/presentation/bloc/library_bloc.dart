@@ -1,15 +1,15 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/library/domain/entities/media_permission_status.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/check_media_permission_status_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_all_tracks_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/open_app_settings_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/request_media_permission_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/scan_library_usecase.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_state.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../domain/entities/media_permission_status.dart';
+import '../../domain/entities/track.dart';
+import '../../domain/usecases/check_media_permission_status_usecase.dart';
+import '../../domain/usecases/get_all_tracks_usecase.dart';
+import '../../domain/usecases/open_app_settings_usecase.dart';
+import '../../domain/usecases/request_media_permission_usecase.dart';
+import '../../domain/usecases/scan_library_usecase.dart';
+import 'library_event.dart';
+import 'library_state.dart';
 
 class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   LibraryBloc({

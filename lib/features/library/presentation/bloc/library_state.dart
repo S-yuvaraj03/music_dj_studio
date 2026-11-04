@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import '../../../../core/error/failures.dart';
+import '../../domain/entities/track.dart';
 
 sealed class LibraryState extends Equatable {
   const LibraryState();

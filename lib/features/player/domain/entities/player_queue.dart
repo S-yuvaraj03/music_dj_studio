@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
+import '../../../library/domain/entities/track.dart';
+import 'repeat_mode.dart';
 
 /// The player's current queue - the ordered list of tracks plus which
 /// index is playing, and shuffle/repeat state. This lives in the Player

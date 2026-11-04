@@ -1,4 +1,4 @@
-import 'package:music_dj_studio/core/error/result.dart';
+import '../error/result.dart';
 
 /// Base contract for a single-responsibility Use Case.
 ///

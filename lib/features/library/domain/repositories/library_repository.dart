@@ -1,6 +1,6 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/library/domain/entities/media_permission_status.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import '../../../../core/error/result.dart';
+import '../entities/media_permission_status.dart';
+import '../entities/track.dart';
 
 /// Contract for scanning and reading the local music library.
 abstract interface class LibraryRepository {

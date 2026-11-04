@@ -1,5 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/library/data/models/track_hive_model.dart';
+import '../models/track_hive_model.dart';
 
 const String tracksBoxName = 'library_tracks';
 

@@ -1,4 +1,4 @@
-import 'package:music_dj_studio/core/error/failures.dart';
+import 'failures.dart';
 
 /// A lightweight Either-style result type.
 ///

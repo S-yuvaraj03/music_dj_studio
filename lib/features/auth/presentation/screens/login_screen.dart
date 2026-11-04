@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/core/routing/app_route.dart';
-import 'package:music_dj_studio/core/routing/app_router_x.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_event.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_state.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/routing/app_route.dart';
+import '../../../../core/routing/app_router_x.dart';
+import '../bloc/auth_bloc.dart';
+import '../bloc/auth_event.dart';
+import '../bloc/auth_state.dart';
 
 /// SSO-only login screen (Google + Apple, no email/password - per the
 /// locked project decision). Zero business logic here - every button

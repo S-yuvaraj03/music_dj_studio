@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
-import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_tracks_for_artist_usecase.dart';
-import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/widgets/track_list_tile.dart';
+import '../../domain/entities/artist.dart';
+import '../../domain/entities/track.dart';
+import '../../domain/usecases/get_tracks_for_artist_usecase.dart';
+import '../../../player/presentation/player_context_x.dart';
 
 /// Mirrors AlbumDetailScreen's structure intentionally (same list
 /// layout, same "Play All" affordance, same TrackListTile) - the two

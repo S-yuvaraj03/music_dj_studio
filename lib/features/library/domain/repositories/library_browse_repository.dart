@@ -1,8 +1,8 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
-import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
-import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import '../../../../core/error/result.dart';
+import '../entities/album.dart';
+import '../entities/artist.dart';
+import '../entities/folder_group.dart';
+import '../entities/track.dart';
 
 /// Contract for browsing, searching, and organizing the already-scanned
 /// library. Reads from the same Hive track cache Day 4's

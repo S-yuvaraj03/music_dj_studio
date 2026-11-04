@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:music_dj_studio/core/routing/app_route.dart';
-import 'package:music_dj_studio/core/routing/auth_status_notifier.dart';
-import 'package:music_dj_studio/core/routing/scaffold_with_nav_bar.dart';
-import 'package:music_dj_studio/features/auth/presentation/screens/login_screen.dart';
-import 'package:music_dj_studio/features/dj_studio/presentation/screens/dj_studio_screen.dart';
-import 'package:music_dj_studio/features/home/presentation/screens/home_screen.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
-import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
-import 'package:music_dj_studio/features/library/presentation/screens/album_detail_screen.dart';
-import 'package:music_dj_studio/features/library/presentation/screens/artist_detail_screen.dart';
-import 'package:music_dj_studio/features/library/presentation/screens/library_screen.dart';
-import 'package:music_dj_studio/features/library/presentation/screens/search_screen.dart';
-import 'package:music_dj_studio/features/player/presentation/screens/player_screen.dart';
-import 'package:music_dj_studio/features/settings/presentation/screens/settings_screen.dart';
-import 'package:music_dj_studio/features/splash/presentation/screens/splash_screen.dart';
+import 'app_route.dart';
+import 'auth_status_notifier.dart';
+import 'scaffold_with_nav_bar.dart';
+import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/dj_studio/presentation/screens/dj_studio_screen.dart';
+import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/library/domain/entities/album.dart';
+import '../../features/library/domain/entities/artist.dart';
+import '../../features/library/presentation/screens/album_detail_screen.dart';
+import '../../features/library/presentation/screens/artist_detail_screen.dart';
+import '../../features/library/presentation/screens/library_screen.dart';
+import '../../features/library/presentation/screens/search_screen.dart';
+import '../../features/equalizer/presentation/screens/equalizer_screen.dart';
+import '../../features/player/presentation/screens/player_screen.dart';
+import '../../features/settings/presentation/screens/settings_screen.dart';
+import '../../features/splash/presentation/screens/splash_screen.dart';
 
 /// Builds the app's [GoRouter] instance.
 ///
@@ -74,6 +75,11 @@ GoRouter buildAppRouter(AuthStatusNotifier authStatusNotifier) {
         path: AppRoute.player.path,
         builder: (BuildContext context, GoRouterState state) =>
             const PlayerScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.equalizer.path,
+        builder: (BuildContext context, GoRouterState state) =>
+            const EqualizerScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (

@@ -1,5 +1,5 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import '../../../../core/error/result.dart';
+import '../entities/track.dart';
 
 /// Contract for track-level engagement data: favorites, recently played,
 /// most played. Kept separate from `LibraryRepository` (scanning) and

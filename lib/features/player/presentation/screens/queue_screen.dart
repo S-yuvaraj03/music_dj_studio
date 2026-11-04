@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/presentation/screens/search_screen.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_state.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/widgets/track_list_tile.dart';
+import '../../../library/domain/entities/track.dart';
+import '../../../library/presentation/screens/search_screen.dart';
+import '../bloc/player_bloc.dart';
+import '../bloc/player_event.dart';
+import '../bloc/player_state.dart';
 
 /// Full queue, reorderable, with a search-to-add option - moved out of
 /// the Player screen entirely so that screen isn't flooded. Pushed as a

@@ -1,6 +1,6 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/library/data/models/favorite_track_hive_model.dart';
-import 'package:music_dj_studio/features/library/data/models/playback_stats_hive_model.dart';
+import '../models/favorite_track_hive_model.dart';
+import '../models/playback_stats_hive_model.dart';
 
 String _favoritesBoxName(String userId) => 'favorite_tracks_$userId';
 String _statsBoxName(String userId) => 'playback_stats_$userId';

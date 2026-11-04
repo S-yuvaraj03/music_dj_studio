@@ -1,16 +1,16 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/library/data/datasources/library_browse_local_datasource.dart';
-import 'package:music_dj_studio/features/library/data/datasources/library_local_datasource.dart';
-import 'package:music_dj_studio/features/library/data/models/album_override_hive_model.dart';
-import 'package:music_dj_studio/features/library/data/models/track_hive_model.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
-import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
-import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/repositories/library_browse_repository.dart';
+import '../../../../core/error/result.dart';
+import '../datasources/library_browse_local_datasource.dart';
+import '../datasources/library_local_datasource.dart';
+import '../models/album_override_hive_model.dart';
+import '../models/track_hive_model.dart';
+import '../../domain/entities/album.dart';
+import '../../domain/entities/artist.dart';
+import '../../domain/entities/folder_group.dart';
+import '../../domain/entities/track.dart';
+import '../../domain/repositories/library_browse_repository.dart';
 
 class LibraryBrowseRepositoryImpl implements LibraryBrowseRepository {
   const LibraryBrowseRepositoryImpl(this._tracksSource, this._browseLocal);
@@ -318,8 +318,12 @@ int _levenshteinDistance(String a, String b) {
     a.length + 1,
     (_) => List<int>.filled(b.length + 1, 0),
   );
-  for (int i = 0; i <= a.length; i++) distances[i][0] = i;
-  for (int j = 0; j <= b.length; j++) distances[0][j] = j;
+  for (int i = 0; i <= a.length; i++) {
+    distances[i][0] = i;
+  }
+  for (int j = 0; j <= b.length; j++) {
+    distances[0][j] = j;
+  }
 
   for (int i = 1; i <= a.length; i++) {
     for (int j = 1; j <= b.length; j++) {

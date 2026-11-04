@@ -1,15 +1,15 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/routing/auth_status_notifier.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/auth/domain/entities/user_profile.dart';
-import 'package:music_dj_studio/features/auth/domain/usecases/get_cached_profile_usecase.dart';
-import 'package:music_dj_studio/features/auth/domain/usecases/sign_in_with_apple_usecase.dart';
-import 'package:music_dj_studio/features/auth/domain/usecases/sign_in_with_google_usecase.dart';
-import 'package:music_dj_studio/features/auth/domain/usecases/sign_out_usecase.dart';
-import 'package:music_dj_studio/features/auth/domain/usecases/switch_profile_usecase.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_event.dart';
-import 'package:music_dj_studio/features/auth/presentation/bloc/auth_state.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/routing/auth_status_notifier.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../domain/entities/user_profile.dart';
+import '../../domain/usecases/get_cached_profile_usecase.dart';
+import '../../domain/usecases/sign_in_with_apple_usecase.dart';
+import '../../domain/usecases/sign_in_with_google_usecase.dart';
+import '../../domain/usecases/sign_out_usecase.dart';
+import '../../domain/usecases/switch_profile_usecase.dart';
+import 'auth_event.dart';
+import 'auth_state.dart';
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc({

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/features/library/data/models/track_hive_model.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../models/track_hive_model.dart';
 
 /// Method Channel name - must match exactly on the Android (Kotlin) and
 /// iOS (Swift) sides.
@@ -46,7 +46,7 @@ List<TrackHiveModel> _parseTracksInIsolate(
 
   for (final Map<String, dynamic> raw in rawTracks) {
     final int durationMs = (raw['durationMs'] as num?)?.toInt() ?? 0;
-    final int minDurationMs = AppConstants.minTrackDurationSeconds * 1000;
+    const int minDurationMs = AppConstants.minTrackDurationSeconds * 1000;
 
     // Defense in depth: native side already filters by duration, but we
     // guard again here in case a platform implementation is incomplete.

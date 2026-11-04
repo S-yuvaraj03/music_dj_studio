@@ -1,30 +1,30 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/record_track_played_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_progress.dart';
-import 'package:music_dj_studio/features/player/domain/entities/playback_status.dart';
-import 'package:music_dj_studio/features/player/domain/entities/player_queue.dart';
-import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
-import 'package:music_dj_studio/features/player/domain/repositories/player_repository.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/add_bookmark_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/add_to_queue_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/pause_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/play_queue_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/reorder_queue_item_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/resume_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/seek_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/set_playback_speed_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/set_repeat_mode_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/set_shuffle_enabled_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/set_sleep_timer_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/skip_to_next_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/usecases/skip_to_previous_usecase.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_state.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../../library/domain/entities/track.dart';
+import '../../../library/domain/usecases/record_track_played_usecase.dart';
+import '../../domain/entities/playback_progress.dart';
+import '../../domain/entities/playback_status.dart';
+import '../../domain/entities/player_queue.dart';
+import '../../domain/entities/repeat_mode.dart';
+import '../../domain/repositories/player_repository.dart';
+import '../../domain/usecases/add_bookmark_usecase.dart';
+import '../../domain/usecases/add_to_queue_usecase.dart';
+import '../../domain/usecases/pause_usecase.dart';
+import '../../domain/usecases/play_queue_usecase.dart';
+import '../../domain/usecases/reorder_queue_item_usecase.dart';
+import '../../domain/usecases/resume_usecase.dart';
+import '../../domain/usecases/seek_usecase.dart';
+import '../../domain/usecases/set_playback_speed_usecase.dart';
+import '../../domain/usecases/set_repeat_mode_usecase.dart';
+import '../../domain/usecases/set_shuffle_enabled_usecase.dart';
+import '../../domain/usecases/set_sleep_timer_usecase.dart';
+import '../../domain/usecases/skip_to_next_usecase.dart';
+import '../../domain/usecases/skip_to_previous_usecase.dart';
+import 'player_event.dart';
+import 'player_state.dart';
 
 class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   PlayerBloc({

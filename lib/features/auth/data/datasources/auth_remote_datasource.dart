@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:music_dj_studio/features/auth/data/models/user_profile_hive_model.dart';
+import '../models/user_profile_hive_model.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 /// Firestore collection storing one document per user, keyed by the

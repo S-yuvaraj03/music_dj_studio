@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/routing/app_route.dart';
-import 'package:music_dj_studio/core/routing/app_router_x.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
+import '../../../core/routing/app_route.dart';
+import '../../../core/routing/app_router_x.dart';
+import '../../library/domain/entities/track.dart';
+import 'bloc/player_bloc.dart';
+import 'bloc/player_event.dart';
 
 /// Single reusable entry point for "play this list of tracks starting
 /// at this one." Every screen that lets a user tap a track to play it

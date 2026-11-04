@@ -1,5 +1,5 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/auth/domain/entities/user_profile.dart';
+import '../../../../core/error/result.dart';
+import '../entities/user_profile.dart';
 
 /// Contract for authentication + profile caching.
 ///

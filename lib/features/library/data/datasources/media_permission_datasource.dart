@@ -1,4 +1,4 @@
-import 'package:music_dj_studio/features/library/domain/entities/media_permission_status.dart';
+import '../../domain/entities/media_permission_status.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// Wraps `permission_handler` for the one permission this feature needs.

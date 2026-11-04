@@ -1,18 +1,18 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
-import 'package:music_dj_studio/features/library/domain/entities/artist.dart';
-import 'package:music_dj_studio/features/library/domain/entities/folder_group.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_albums_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_artists_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_folders_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_use_grid_view_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/rename_album_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/reorder_albums_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/set_use_grid_view_usecase.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/library_browse_state.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../domain/entities/album.dart';
+import '../../domain/entities/artist.dart';
+import '../../domain/entities/folder_group.dart';
+import '../../domain/usecases/get_albums_usecase.dart';
+import '../../domain/usecases/get_artists_usecase.dart';
+import '../../domain/usecases/get_folders_usecase.dart';
+import '../../domain/usecases/get_use_grid_view_usecase.dart';
+import '../../domain/usecases/rename_album_usecase.dart';
+import '../../domain/usecases/reorder_albums_usecase.dart';
+import '../../domain/usecases/set_use_grid_view_usecase.dart';
+import 'library_browse_event.dart';
+import 'library_browse_state.dart';
 
 class LibraryBrowseBloc extends Bloc<LibraryBrowseEvent, LibraryBrowseState> {
   LibraryBrowseBloc({

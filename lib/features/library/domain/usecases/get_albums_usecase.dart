@@ -1,7 +1,7 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/library/domain/entities/album.dart';
-import 'package:music_dj_studio/features/library/domain/repositories/library_browse_repository.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../entities/album.dart';
+import '../repositories/library_browse_repository.dart';
 
 class GetAlbumsUseCase implements UseCase<List<Album>, NoParams> {
   const GetAlbumsUseCase(this._repository);

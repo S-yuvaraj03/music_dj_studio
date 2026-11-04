@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import '../../features/library/domain/entities/track.dart';
 
 /// The single reusable row for displaying a track in any list -
 /// Library's Songs tab, Search results, Album detail, and the Player
@@ -18,6 +18,8 @@ class TrackListTile extends StatelessWidget {
     this.onLongPress,
     this.trailing,
     this.isPlaying = false,
+    this.leadingOverride,
+    this.selected = false,
     super.key,
   });
 
@@ -30,15 +32,26 @@ class TrackListTile extends StatelessWidget {
   /// purely visual, driven by whatever state the caller already has.
   final bool isPlaying;
 
+  /// Replaces the default music-note leading icon - used by multi-select
+  /// mode to show a checkbox instead, without needing a second widget.
+  final Widget? leadingOverride;
+
+  /// Highlights the row as selected (e.g. multi-select mode) - purely
+  /// visual, same pattern as [isPlaying].
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
 
     return ListTile(
-      leading: Icon(
-        Icons.music_note,
-        color: isPlaying ? scheme.primary : null,
-      ),
+      selected: selected,
+      selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.3),
+      leading: leadingOverride ??
+          Icon(
+            Icons.music_note,
+            color: isPlaying ? scheme.primary : null,
+          ),
       title: Text(
         track.title,
         maxLines: 1,

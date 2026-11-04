@@ -1,7 +1,6 @@
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
-import 'package:music_dj_studio/features/library/data/datasources/native_library_scanner.dart';
+import 'native_library_scanner.dart';
 
 /// Fetches raw album art bytes from native code, for use with
 /// [AlbumArtColorExtractor]. Uses the same `libraryScannerChannelName`

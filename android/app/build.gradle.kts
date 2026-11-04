@@ -23,6 +23,12 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
+    // Day 10 Phase 10a: enables consuming Oboe's prefab-packaged native
+    // library from the Maven dependency below.
+    buildFeatures {
+        prefab = true
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.music_dj_studio"
@@ -33,6 +39,20 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         multiDexEnabled = true
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++17"
+                arguments += "-DANDROID_STL=c++_shared"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {
@@ -47,6 +67,10 @@ android {
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
+    // Day 10 Phase 10a: Oboe, distributed as a prefab-packaged AAR -
+    // this is what CMakeLists.txt's `find_package(oboe REQUIRED CONFIG)`
+    // resolves against.
+    implementation("com.google.oboe:oboe:1.9.3")
 }
 
 flutter {

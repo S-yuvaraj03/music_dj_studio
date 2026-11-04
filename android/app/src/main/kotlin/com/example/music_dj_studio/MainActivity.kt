@@ -2,6 +2,9 @@ package com.example.music_dj_studio
 
 import android.content.ContentUris
 import android.content.Intent
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.media.audiofx.Virtualizer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +30,8 @@ private const val MIN_DURATION_MS = 10_000
 /// [playerEventChannelName] in native_player_datasource.dart exactly.
 private const val PLAYER_METHOD_CHANNEL = "com.musicdjstudio/player"
 private const val PLAYER_EVENT_CHANNEL = "com.musicdjstudio/player_events"
+private const val EQUALIZER_METHOD_CHANNEL = "com.musicdjstudio/equalizer"
+private const val DJ_ENGINE_TEST_CHANNEL = "com.musicdjstudio/dj_engine_test"
 
 /// How often progress ticks are pushed to Dart while playing.
 private const val PROGRESS_TICK_MS = 500L
@@ -38,6 +43,14 @@ class MainActivity : FlutterActivity() {
     private var progressRunnable: Runnable? = null
     private var sleepTimerRunnable: Runnable? = null
     private var playerListenerAttached = false
+
+    // AudioFX effects - lazily created once an audio session exists,
+    // attached to the ExoPlayer's audioSessionId. Recreated if the
+    // session ID changes (e.g. after certain player reconfigurations).
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
+    private var attachedAudioSessionId: Int? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -81,6 +94,82 @@ class MainActivity : FlutterActivity() {
                 eventSink = null
             }
         })
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            EQUALIZER_METHOD_CHANNEL
+        ).setMethodCallHandler { call, result -> handleEqualizerMethodCall(call, result) }
+
+        // Phase 10b: loads and plays a real track through the native
+        // Oboe engine. Decoding runs on a background thread - MediaCodec
+        // decode of a full track takes real time and must never block
+        // the UI thread.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DJ_ENGINE_TEST_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "loadTrack" -> {
+                    val deckIndex = call.argument<Int>("deckIndex")
+                    val filePath = call.argument<String>("filePath")
+                    if (deckIndex == null || filePath == null) {
+                        result.error(
+                            "BAD_ARGS",
+                            "deckIndex and filePath are required",
+                            null
+                        )
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val decoded = AudioDecoder.decode(filePath)
+                        Handler(Looper.getMainLooper()).post {
+                            if (decoded == null) {
+                                result.error(
+                                    "DECODE_FAILED",
+                                    "Could not decode audio file",
+                                    null
+                                )
+                            } else {
+                                val success = DjNativeEngine.nativeLoadTrack(
+                                    deckIndex,
+                                    decoded.pcmFloatData,
+                                    decoded.sampleRate,
+                                    decoded.channelCount
+                                )
+                                result.success(success)
+                            }
+                        }
+                    }.start()
+                }
+                "play" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    DjNativeEngine.nativePlayDeck(deckIndex)
+                    result.success(null)
+                }
+                "pause" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    DjNativeEngine.nativePauseDeck(deckIndex)
+                    result.success(null)
+                }
+                "setGain" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val gain = call.argument<Double>("gain")?.toFloat() ?: 1.0f
+                    DjNativeEngine.nativeSetDeckGain(deckIndex, gain)
+                    result.success(null)
+                }
+                "setCrossfader" -> {
+                    val position = call.argument<Double>("position")?.toFloat() ?: 0.5f
+                    val curve = call.argument<Int>("curve") ?: 0
+                    DjNativeEngine.nativeSetCrossfader(position, curve)
+                    result.success(null)
+                }
+                "stop" -> {
+                    DjNativeEngine.nativeStop()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun player(): ExoPlayer? = PlaybackService.instance?.getPlayer()
@@ -224,6 +313,153 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /// Lazily creates (or re-creates, if the audio session changed)
+    /// the AudioFX effects bound to the ExoPlayer's current
+    /// audioSessionId. Returns false if there's no active session yet
+    /// (e.g. nothing has played), in which case the caller should treat
+    /// the equalizer as unsupported for now rather than erroring.
+    private fun ensureEffectsAttached(): Boolean {
+        val p = player() ?: return false
+        val sessionId = p.audioSessionId
+        if (sessionId == android.media.audiofx.AudioEffect.ERROR_BAD_VALUE || sessionId == 0) {
+            return false
+        }
+        if (attachedAudioSessionId == sessionId && equalizer != null) return true
+
+        // Session changed (or first time) - release any previous
+        // effects before attaching fresh ones to the new session.
+        releaseEffects()
+
+        equalizer = try {
+            Equalizer(0, sessionId).apply { enabled = true }
+        } catch (e: Exception) {
+            null
+        }
+        bassBoost = try {
+            BassBoost(0, sessionId).apply { enabled = true }
+        } catch (e: Exception) {
+            null
+        }
+        virtualizer = try {
+            Virtualizer(0, sessionId).apply { enabled = true }
+        } catch (e: Exception) {
+            null
+        }
+        attachedAudioSessionId = sessionId
+        return equalizer != null
+    }
+
+    private fun releaseEffects() {
+        equalizer?.release()
+        bassBoost?.release()
+        virtualizer?.release()
+        equalizer = null
+        bassBoost = null
+        virtualizer = null
+    }
+
+    private fun handleEqualizerMethodCall(
+        call: io.flutter.plugin.common.MethodCall,
+        result: MethodChannel.Result
+    ) {
+        when (call.method) {
+            "getCapabilities" -> {
+                if (!ensureEffectsAttached()) {
+                    result.success(mapOf("isSupported" to false))
+                    return
+                }
+                val eq = equalizer!!
+                val bands = eq.numberOfBands.toInt()
+                val range = eq.bandLevelRange
+                val centerFreqs = (0 until bands).map { eq.getCenterFreq(it.toShort()) / 1000 }
+                val presetNames = (0 until eq.numberOfPresets.toInt()).map {
+                    eq.getPresetName(it.toShort())
+                }
+                result.success(
+                    mapOf(
+                        "isSupported" to true,
+                        "numberOfBands" to bands,
+                        "minLevelMillibels" to range[0].toInt(),
+                        "maxLevelMillibels" to range[1].toInt(),
+                        "centerFrequenciesHz" to centerFreqs,
+                        "nativePresetNames" to presetNames,
+                        "bassBoostSupported" to (bassBoost?.strengthSupported ?: false),
+                        "virtualizerSupported" to (virtualizer?.strengthSupported ?: false)
+                    )
+                )
+            }
+            "setEnabled" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: true
+                equalizer?.enabled = enabled
+                result.success(null)
+            }
+            "getCurrentBandLevels" -> {
+                if (!ensureEffectsAttached()) {
+                    result.success(emptyList<Int>())
+                    return
+                }
+                val eq = equalizer!!
+                val levels = (0 until eq.numberOfBands.toInt()).map {
+                    eq.getBandLevel(it.toShort()).toInt()
+                }
+                result.success(levels)
+            }
+            "setBandLevel" -> {
+                if (!ensureEffectsAttached()) {
+                    result.error("NO_SESSION", "No active audio session", null)
+                    return
+                }
+                val bandIndex = call.argument<Int>("bandIndex") ?: 0
+                val level = call.argument<Int>("levelMillibels") ?: 0
+                equalizer?.setBandLevel(bandIndex.toShort(), level.toShort())
+                result.success(null)
+            }
+            "applyNativePreset" -> {
+                val presetIndex = call.argument<Int>("presetIndex") ?: 0
+                equalizer?.usePreset(presetIndex.toShort())
+                result.success(null)
+            }
+            "setBassBoostStrength" -> {
+                val strength = call.argument<Int>("strength") ?: 0
+                bassBoost?.setStrength(strength.toShort())
+                result.success(null)
+            }
+            "setVirtualizerStrength" -> {
+                val strength = call.argument<Int>("strength") ?: 0
+                virtualizer?.setStrength(strength.toShort())
+                result.success(null)
+            }
+            "resetToFlat" -> {
+                val eq = equalizer
+                if (eq != null) {
+                    for (band in 0 until eq.numberOfBands.toInt()) {
+                        eq.setBandLevel(band.toShort(), 0)
+                    }
+                }
+                bassBoost?.setStrength(0)
+                virtualizer?.setStrength(0)
+                result.success(null)
+            }
+            "applyBandLevelsAndEffects" -> {
+                if (!ensureEffectsAttached()) {
+                    result.error("NO_SESSION", "No active audio session", null)
+                    return
+                }
+                @Suppress("UNCHECKED_CAST")
+                val bandLevels = call.argument<List<Int>>("bandLevels") ?: emptyList()
+                val bassStrength = call.argument<Int>("bassBoostStrength") ?: 0
+                val virtStrength = call.argument<Int>("virtualizerStrength") ?: 0
+                bandLevels.forEachIndexed { index, level ->
+                    equalizer?.setBandLevel(index.toShort(), level.toShort())
+                }
+                bassBoost?.setStrength(bassStrength.toShort())
+                virtualizer?.setStrength(virtStrength.toShort())
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
     /// Day 5 addition: reads album art bytes from the content:// URI
     /// produced during scanning, via ContentResolver. Returns null
     /// (not an error) if no artwork exists for this album - the Dart
@@ -320,5 +556,15 @@ class MainActivity : FlutterActivity() {
         }
 
         return tracks
+    }
+
+    override fun onDestroy() {
+        // Day 9 addition: release AudioFX effects to avoid leaking
+        // native resources - the ExoPlayer/PlaybackService itself
+        // already handles its own cleanup independently.
+        releaseEffects()
+        // Day 10 Phase 10a addition: stop the native Oboe test engine.
+        DjNativeEngine.nativeStop()
+        super.onDestroy()
     }
 }

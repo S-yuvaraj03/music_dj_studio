@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/add_recent_search_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_recent_searches_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/search_tracks_usecase.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/search_event.dart';
-import 'package:music_dj_studio/features/library/presentation/bloc/search_state.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../domain/entities/track.dart';
+import '../../domain/usecases/add_recent_search_usecase.dart';
+import '../../domain/usecases/get_recent_searches_usecase.dart';
+import '../../domain/usecases/search_tracks_usecase.dart';
+import 'search_event.dart';
+import 'search_state.dart';
 
 /// Debounce delay for typeahead search - short enough to feel instant,
 /// long enough to avoid a query per keystroke on a large library.

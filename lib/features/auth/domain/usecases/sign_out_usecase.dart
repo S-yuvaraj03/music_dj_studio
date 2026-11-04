@@ -1,6 +1,6 @@
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/features/auth/domain/repositories/auth_repository.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../repositories/auth_repository.dart';
 
 class SignOutUseCase implements UseCase<void, NoParams> {
   const SignOutUseCase(this._repository);

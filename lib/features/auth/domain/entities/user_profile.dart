@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:music_dj_studio/features/auth/domain/entities/sso_provider.dart';
+import 'sso_provider.dart';
 
 /// A signed-in user's profile.
 ///

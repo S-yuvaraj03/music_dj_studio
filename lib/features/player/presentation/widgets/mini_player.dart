@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/routing/app_route.dart';
-import 'package:music_dj_studio/core/routing/app_router_x.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_state.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/routing/app_route.dart';
+import '../../../../core/routing/app_router_x.dart';
+import '../../../library/domain/entities/track.dart';
+import '../bloc/player_bloc.dart';
+import '../bloc/player_event.dart';
+import '../bloc/player_state.dart';
 
 /// Persistent mini-player - hidden entirely when nothing is queued.
 /// Zero business logic: reads [PlayerState], dispatches events, nothing

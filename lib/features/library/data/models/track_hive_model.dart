@@ -1,5 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
+import '../../domain/entities/track.dart';
 
 /// Hive type ID `1` - reserved permanently for Track. Type ID `0` is
 /// reserved for the Auth feature's cached-profile model (Day 3). Track

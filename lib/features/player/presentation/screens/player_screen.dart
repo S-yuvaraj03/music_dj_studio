@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:music_dj_studio/core/constants/app_constants.dart';
-import 'package:music_dj_studio/core/di/injection_container.dart';
-import 'package:music_dj_studio/core/usecase/usecase.dart';
-import 'package:music_dj_studio/core/widgets/track_list_tile.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_recently_played_usecase.dart';
-import 'package:music_dj_studio/features/library/domain/usecases/get_tracks_for_album_usecase.dart';
-import 'package:music_dj_studio/features/player/domain/entities/repeat_mode.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_bloc.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_event.dart';
-import 'package:music_dj_studio/features/player/presentation/bloc/player_state.dart';
-import 'package:music_dj_studio/features/player/presentation/player_context_x.dart';
-import 'package:music_dj_studio/features/player/presentation/screens/queue_screen.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/usecase/usecase.dart';
+import '../../../../core/widgets/track_list_tile.dart';
+import '../../../library/domain/entities/track.dart';
+import '../../../library/domain/usecases/get_recently_played_usecase.dart';
+import '../../../library/domain/usecases/get_tracks_for_album_usecase.dart';
+import '../../domain/entities/repeat_mode.dart';
+import '../bloc/player_bloc.dart';
+import '../bloc/player_event.dart';
+import '../bloc/player_state.dart';
+import '../player_context_x.dart';
+import 'queue_screen.dart';
 
 class PlayerScreen extends StatelessWidget {
   const PlayerScreen({super.key});

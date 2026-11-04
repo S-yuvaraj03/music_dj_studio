@@ -1,12 +1,12 @@
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/features/library/data/datasources/library_local_datasource.dart';
-import 'package:music_dj_studio/features/library/data/datasources/media_permission_datasource.dart';
-import 'package:music_dj_studio/features/library/data/datasources/native_library_scanner.dart';
-import 'package:music_dj_studio/features/library/data/models/track_hive_model.dart';
-import 'package:music_dj_studio/features/library/domain/entities/media_permission_status.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/repositories/library_repository.dart';
+import '../../../../core/error/failures.dart';
+import '../../../../core/error/result.dart';
+import '../datasources/library_local_datasource.dart';
+import '../datasources/media_permission_datasource.dart';
+import '../datasources/native_library_scanner.dart';
+import '../models/track_hive_model.dart';
+import '../../domain/entities/media_permission_status.dart';
+import '../../domain/entities/track.dart';
+import '../../domain/repositories/library_repository.dart';
 
 class LibraryRepositoryImpl implements LibraryRepository {
   const LibraryRepositoryImpl(

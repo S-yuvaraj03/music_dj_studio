@@ -1,5 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:music_dj_studio/features/playlists/domain/entities/playlist.dart';
+import '../../domain/entities/playlist.dart';
 
 /// Hive type ID `3` - reserved for Playlist. IDs 0-2 already taken
 /// (UserProfile, Track, AlbumOverride). **Next available: 4.**

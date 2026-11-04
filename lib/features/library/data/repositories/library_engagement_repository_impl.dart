@@ -1,12 +1,12 @@
-import 'package:music_dj_studio/core/error/failures.dart';
-import 'package:music_dj_studio/core/error/result.dart';
-import 'package:music_dj_studio/core/user/current_user_provider.dart';
-import 'package:music_dj_studio/features/library/data/datasources/library_engagement_local_datasource.dart';
-import 'package:music_dj_studio/features/library/data/datasources/library_local_datasource.dart';
-import 'package:music_dj_studio/features/library/data/models/playback_stats_hive_model.dart';
-import 'package:music_dj_studio/features/library/data/models/track_hive_model.dart';
-import 'package:music_dj_studio/features/library/domain/entities/track.dart';
-import 'package:music_dj_studio/features/library/domain/repositories/library_engagement_repository.dart';
+import '../../../../core/error/failures.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/user/current_user_provider.dart';
+import '../datasources/library_engagement_local_datasource.dart';
+import '../datasources/library_local_datasource.dart';
+import '../models/playback_stats_hive_model.dart';
+import '../models/track_hive_model.dart';
+import '../../domain/entities/track.dart';
+import '../../domain/repositories/library_engagement_repository.dart';
 
 class LibraryEngagementRepositoryImpl implements LibraryEngagementRepository {
   const LibraryEngagementRepositoryImpl(

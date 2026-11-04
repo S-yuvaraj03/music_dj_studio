@@ -12,6 +12,7 @@ enum AppRoute {
   albumDetail('/library/album-detail'),
   artistDetail('/library/artist-detail'),
   player('/player'),
+  equalizer('/equalizer'),
   djStudio('/dj-studio'),
   settings('/settings');
 

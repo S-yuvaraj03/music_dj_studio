@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:music_dj_studio/core/theme/app_colors.dart';
-import 'package:music_dj_studio/core/theme/app_theme_mode.dart';
+import 'app_colors.dart';
+import 'app_theme_mode.dart';
 
 /// Single source of truth for building [ThemeData] across the whole app.
 ///

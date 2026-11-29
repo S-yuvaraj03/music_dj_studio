@@ -1,36 +1,42 @@
 #pragma once
 
 #include <oboe/Oboe.h>
-#include <memory>
-#include <vector>
-#include <mutex>
-#include <atomic>
-#include <array>
 
+#include <memory>
+#include <mutex>
+
+#include "dj_mixer_core.h"
+
+/// The Android "shell" around DjMixerCore: owns the Oboe output stream
+/// and feeds the core's render() from the audio callback. Everything
+/// musical lives in the core - this class only deals with the stream.
+///
+/// The public API (names, signatures, constants) is exactly what the JNI
+/// bridge has always called, so jni_bridge.cpp, Kotlin and Dart are
+/// untouched by the core/shell split.
 class DjAudioEngine : public oboe::AudioStreamCallback {
 public:
-    static constexpr int kDeckCount = 2;
+    static constexpr int kDeckCount = DjMixerCore::kDeckCount;
+    static constexpr int kStateValuesPerDeck = DjMixerCore::kStateValuesPerDeck;
+    static constexpr int kCurveLinear = DjMixerCore::kCurveLinear;
+    static constexpr int kCurveEqualPower = DjMixerCore::kCurveEqualPower;
+    static constexpr int kCurveFullCenter = DjMixerCore::kCurveFullCenter;
 
-    // Crossfader curve IDs - must match CrossfaderCurve.nativeId in Dart
-    // (lib/features/dj_studio/domain/entities/crossfader_curve.dart).
-    static constexpr int kCurveLinear = 0;
-    static constexpr int kCurveEqualPower = 1;
-    static constexpr int kCurveFullCenter = 2;
-
+    /// Opens the shared output stream if needed, then loads the track
+    /// into the core. Returns false if the stream could not open or the
+    /// track was rejected.
     bool loadTrack(int deckIndex, const float *pcmData, size_t sampleCount,
-                    int32_t sourceSampleRate, int32_t channelCount);
+                   int32_t sourceSampleRate, int32_t channelCount);
 
-    void play(int deckIndex);
-    void pause(int deckIndex);
-    /// Per-deck channel volume (0..1), multiplied with the crossfader
-    /// gain. Changes are smoothed inside the audio callback.
-    void setGain(int deckIndex, float gain);
+    void play(int deckIndex) { mCore.play(deckIndex); }
+    void pause(int deckIndex) { mCore.pause(deckIndex); }
+    void seek(int deckIndex, double positionSeconds) { mCore.seek(deckIndex, positionSeconds); }
+    void setGain(int deckIndex, float gain) { mCore.setGain(deckIndex, gain); }
+    void setRate(int deckIndex, float rate) { mCore.setRate(deckIndex, rate); }
+    void setCrossfader(float position, int curve) { mCore.setCrossfader(position, curve); }
+    void getDeckStates(double *out) { mCore.getDeckStates(out); }
 
-    /// [position]: 0.0 = all Deck A, 1.0 = all Deck B. Sets both decks'
-    /// crossfader gains under ONE lock, so the audio thread can never
-    /// observe a half-updated mix (A moved, B not yet).
-    void setCrossfader(float position, int curve);
-
+    /// Closes the stream, then empties both decks.
     void stopAll();
 
     oboe::DataCallbackResult onAudioReady(
@@ -39,33 +45,9 @@ public:
             int32_t numFrames) override;
 
 private:
-    static constexpr int32_t kEngineSampleRate = 48000;
-    static constexpr int32_t kEngineChannelCount = 2;
+    bool ensureStreamOpen();  // caller holds mStreamMutex
 
-    struct Deck {
-        std::vector<float> buffer;
-        size_t readFrame = 0;
-        bool isPlaying = false;
-
-        // Final volume = channelGain * crossfaderGain. appliedGain is
-        // what the audio callback actually used last block; it ramps
-        // toward the target each block, so slider moves never "step".
-        float channelGain = 1.0f;
-        float crossfaderGain = 1.0f;
-        float appliedGain = 1.0f;
-
-        size_t totalFrames() const { return buffer.size() / 2; }
-        float targetGain() const { return channelGain * crossfaderGain; }
-    };
-
+    DjMixerCore mCore;
     std::shared_ptr<oboe::AudioStream> mStream;
-    std::mutex mMutex;
-    std::array<Deck, kDeckCount> mDecks;
-
-    bool ensureStreamOpen();
-    static void computeCrossfaderGains(float position, int curve,
-                                        float &gainA, float &gainB);
-    static std::vector<float> resampleToEngineRate(
-            const float *src, size_t sampleCount, int32_t srcChannels,
-            int32_t srcRate);
+    std::mutex mStreamMutex;  // guards mStream only
 };

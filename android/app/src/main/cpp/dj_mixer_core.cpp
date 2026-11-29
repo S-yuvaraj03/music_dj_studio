@@ -1,0 +1,284 @@
+#include "dj_mixer_core.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "dj_log.h"
+
+std::vector<float> DjMixerCore::resampleToEngineRate(
+        const float *src, size_t sampleCount, int32_t srcChannels,
+        int32_t srcRate) {
+    const size_t srcFrames = sampleCount / static_cast<size_t>(srcChannels);
+    const double ratio = static_cast<double>(srcRate) / kSampleRate;
+    const size_t targetFrames =
+            static_cast<size_t>(static_cast<double>(srcFrames) / ratio);
+
+    std::vector<float> out(targetFrames * kChannelCount);
+
+    // Linear-interpolation resampling - simple and cheap, at the cost of
+    // some high-frequency aliasing versus a proper bandlimited
+    // (windowed-sinc) resampler. Acceptable for a DJ mixing context;
+    // flagged here as the known quality ceiling of this approach.
+    for (size_t i = 0; i < targetFrames; ++i) {
+        const double srcPosition = static_cast<double>(i) * ratio;
+        const auto srcIndex = static_cast<size_t>(srcPosition);
+        const double frac = srcPosition - static_cast<double>(srcIndex);
+        const size_t nextIndex = std::min(srcIndex + 1, srcFrames - 1);
+
+        for (int ch = 0; ch < kChannelCount; ++ch) {
+            // Mono sources duplicate to both output channels; stereo+
+            // sources just read their own first two channels.
+            const int srcCh = (srcChannels == 1) ? 0 : ch;
+            const float a = src[srcIndex * srcChannels + srcCh];
+            const float b = src[nextIndex * srcChannels + srcCh];
+            out[i * kChannelCount + ch] = static_cast<float>(a + (b - a) * frac);
+        }
+    }
+
+    return out;
+}
+
+bool DjMixerCore::loadTrack(int deckIndex, const float *pcmData,
+                            size_t sampleCount, int32_t sourceSampleRate,
+                            int32_t channelCount) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return false;
+    // The resampler divides by these - reject anything it cannot handle
+    // instead of crashing on a corrupt or empty decode.
+    if (pcmData == nullptr || sourceSampleRate <= 0 || channelCount <= 0 ||
+        sampleCount < static_cast<size_t>(channelCount)) {
+        return false;
+    }
+
+    // Resample OUTSIDE the lock: it is the slow part, and the audio
+    // thread must not wait for it.
+    std::vector<float> resampled = resampleToEngineRate(
+            pcmData, sampleCount, channelCount, sourceSampleRate);
+
+    std::lock_guard<std::mutex> lock(mMutex);
+    Deck &deck = mDecks[deckIndex];
+    deck.buffer = std::move(resampled);
+    deck.readPosition = 0.0;
+    deck.isPlaying = true;
+    // Start at the correct gain and speed immediately - no fade-in or
+    // pitch glide on a fresh track.
+    deck.appliedGain = deck.targetGain();
+    deck.appliedRate = deck.targetRate;
+    deck.appliedTransport = 1.0f;
+    deck.seekTarget = -1.0;
+
+    DJ_LOGI("Deck %d loaded: %zu frames @ engine rate %d Hz (source was %d Hz, %d ch)",
+            deckIndex, deck.totalFrames(), kSampleRate, sourceSampleRate,
+            channelCount);
+    return true;
+}
+
+void DjMixerCore::play(int deckIndex) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    Deck &deck = mDecks[deckIndex];
+    const size_t total = deck.totalFrames();
+    // Pressing play on a deck that already reached its end restarts it.
+    if (total > 1 && deck.seekTarget < 0.0 &&
+        static_cast<size_t>(deck.readPosition) + 1 >= total) {
+        deck.readPosition = 0.0;
+    }
+    deck.isPlaying = true;
+}
+
+void DjMixerCore::pause(int deckIndex) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].isPlaying = false;
+}
+
+void DjMixerCore::seek(int deckIndex, double positionSeconds) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (!std::isfinite(positionSeconds)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    Deck &deck = mDecks[deckIndex];
+    const size_t total = deck.totalFrames();
+    if (total < 2) return;  // nothing loaded
+
+    // Stop 2 frames short of the end: interpolation needs idx+1, and a
+    // seek to the very end shouldn't instantly flag the track finished.
+    const auto maxFrame = static_cast<double>(total - 2);
+    const double target = std::clamp(positionSeconds * kSampleRate, 0.0, maxFrame);
+
+    if (!deck.isPlaying && deck.appliedTransport <= 0.0f) {
+        // Already silent: jump right now.
+        deck.readPosition = target;
+        deck.seekTarget = -1.0;
+    } else {
+        // Audible: let render() fade out, jump, fade back in.
+        deck.seekTarget = target;
+    }
+}
+
+void DjMixerCore::setGain(int deckIndex, float gain) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].channelGain = std::clamp(gain, 0.0f, 1.0f);
+}
+
+void DjMixerCore::setRate(int deckIndex, float rate) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (!std::isfinite(rate)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].targetRate = std::clamp(rate, kMinRate, kMaxRate);
+}
+
+void DjMixerCore::computeCrossfaderGains(float position, int curve,
+                                         float &gainA, float &gainB) {
+    const float p = std::clamp(position, 0.0f, 1.0f);
+    const float halfPi = 1.57079632679f;
+
+    switch (curve) {
+        case kCurveEqualPower:
+            gainA = std::cos(p * halfPi);
+            gainB = std::sin(p * halfPi);
+            break;
+        case kCurveFullCenter:
+            gainA = std::min(1.0f, 2.0f * (1.0f - p));
+            gainB = std::min(1.0f, 2.0f * p);
+            break;
+        case kCurveLinear:
+        default:
+            gainA = 1.0f - p;
+            gainB = p;
+            break;
+    }
+}
+
+void DjMixerCore::setCrossfader(float position, int curve) {
+    float gainA = 1.0f;
+    float gainB = 1.0f;
+    computeCrossfaderGains(position, curve, gainA, gainB);
+
+    // One lock for both decks - render() sees either the old mix or the
+    // new mix, never a half-applied one.
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[0].crossfaderGain = gainA;
+    mDecks[1].crossfaderGain = gainB;
+}
+
+void DjMixerCore::getDeckStates(double *out) {
+    std::lock_guard<std::mutex> lock(mMutex);
+    for (int d = 0; d < kDeckCount; ++d) {
+        const Deck &deck = mDecks[d];
+        // While a seek is pending, report where we are GOING, so a slider
+        // the user just released doesn't jump back for a tick.
+        const double frame =
+                deck.seekTarget >= 0.0 ? deck.seekTarget : deck.readPosition;
+        out[d * kStateValuesPerDeck + 0] = frame / kSampleRate;
+        out[d * kStateValuesPerDeck + 1] =
+                static_cast<double>(deck.totalFrames()) / kSampleRate;
+        out[d * kStateValuesPerDeck + 2] = deck.isPlaying ? 1.0 : 0.0;
+    }
+}
+
+void DjMixerCore::stopAll() {
+    std::lock_guard<std::mutex> lock(mMutex);
+    for (auto &deck : mDecks) {
+        deck.isPlaying = false;
+        deck.buffer.clear();
+        deck.readPosition = 0.0;
+        deck.appliedTransport = 0.0f;
+        deck.seekTarget = -1.0;
+    }
+}
+
+void DjMixerCore::render(float *out, int32_t numFrames) {
+    if (numFrames <= 0) return;
+    std::memset(out, 0, sizeof(float) * numFrames * kChannelCount);
+
+    std::lock_guard<std::mutex> lock(mMutex);
+
+    for (auto &deck : mDecks) {
+        const float targetGain = deck.targetGain();
+        const float targetRate = deck.targetRate;
+        const bool seekPending = deck.seekTarget >= 0.0;
+
+        // Transport gain: 1 while playing, 0 while paused or while a seek
+        // is waiting to land. Ramped across the block exactly like gain
+        // and rate, so pause / resume / seek are never hard cuts.
+        const float targetTransport =
+                (deck.isPlaying && !seekPending) ? 1.0f : 0.0f;
+
+        if (deck.appliedTransport <= 0.0f && targetTransport <= 0.0f) {
+            // Fully silent: nothing to render. Keep tracking the targets
+            // so resuming starts at the right level and speed, and land a
+            // pending seek now - the safe moment, we are silent.
+            deck.appliedGain = targetGain;
+            deck.appliedRate = targetRate;
+            if (seekPending) {
+                deck.readPosition = deck.seekTarget;
+                deck.seekTarget = -1.0;
+            }
+            continue;
+        }
+
+        const size_t total = deck.totalFrames();
+        double pos = deck.readPosition;
+
+        // Per-block linear ramps for gain, rate and transport: each goes
+        // from last block's value to this block's target, so slider
+        // drags, speed changes, pause and seek are all continuous curves
+        // instead of per-block steps (audible as zipper noise or clicks).
+        const auto blockFrames = static_cast<float>(numFrames);
+        const float gainStep = (targetGain - deck.appliedGain) / blockFrames;
+        const float rateStep = (targetRate - deck.appliedRate) / blockFrames;
+        const float transportStep =
+                (targetTransport - deck.appliedTransport) / blockFrames;
+        float gain = deck.appliedGain;
+        float rate = deck.appliedRate;
+        float transport = deck.appliedTransport;
+
+        for (int32_t f = 0; f < numFrames; ++f) {
+            const auto idx = static_cast<size_t>(pos);
+            // Interpolation needs frame idx+1; at or past the last frame
+            // the track is over.
+            if (idx + 1 >= total) {
+                pos = static_cast<double>(total);
+                break;
+            }
+            const auto frac = static_cast<float>(pos - static_cast<double>(idx));
+            gain += gainStep;
+            rate += rateStep;
+            transport += transportStep;
+
+            const size_t i0 = idx * kChannelCount;
+            const size_t i1 = i0 + kChannelCount;
+            const float left =
+                    deck.buffer[i0] + (deck.buffer[i1] - deck.buffer[i0]) * frac;
+            const float right =
+                    deck.buffer[i0 + 1] + (deck.buffer[i1 + 1] - deck.buffer[i0 + 1]) * frac;
+            const float level = gain * transport;
+            out[f * kChannelCount] += left * level;
+            out[f * kChannelCount + 1] += right * level;
+
+            pos += rate;
+        }
+        deck.appliedGain = targetGain;
+        deck.appliedRate = targetRate;
+        deck.appliedTransport = targetTransport;
+        deck.readPosition = pos;
+
+        if (seekPending) {
+            // This block faded the deck to silence (its target transport
+            // was 0): land the seek now. Next block fades back in.
+            deck.readPosition = deck.seekTarget;
+            deck.seekTarget = -1.0;
+        } else if (static_cast<size_t>(pos) + 1 >= total) {
+            deck.isPlaying = false;
+            DJ_LOGI("Deck finished playback");
+        }
+    }
+
+    // Safety clamp - prevents harsh digital clipping if both decks are
+    // loud simultaneously.
+    const int32_t totalSamples = numFrames * kChannelCount;
+    for (int32_t i = 0; i < totalSamples; ++i) {
+        out[i] = std::clamp(out[i], -1.0f, 1.0f);
+    }
+}

@@ -57,3 +57,29 @@ Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetCrossfader(
     // before any track has loaded, and that first call must not be lost.
     ensureEngine()->setCrossfader(position, curve);
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetDeckRate(
+        JNIEnv *env, jobject thiz, jint deckIndex, jfloat rate) {
+    ensureEngine()->setRate(deckIndex, rate);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSeekDeck(
+        JNIEnv *env, jobject thiz, jint deckIndex, jdouble seconds) {
+    ensureEngine()->seek(deckIndex, seconds);
+}
+
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeGetDeckStates(
+        JNIEnv *env, jobject thiz) {
+    constexpr int kCount =
+            DjAudioEngine::kDeckCount * DjAudioEngine::kStateValuesPerDeck;
+    double values[kCount];
+    ensureEngine()->getDeckStates(values);
+    jdoubleArray result = env->NewDoubleArray(kCount);
+    if (result != nullptr) {
+        env->SetDoubleArrayRegion(result, 0, kCount, values);
+    }
+    return result;
+}

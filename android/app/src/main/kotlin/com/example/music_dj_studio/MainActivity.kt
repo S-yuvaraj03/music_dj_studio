@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.view.WindowManager
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import io.flutter.embedding.android.FlutterActivity
@@ -32,6 +33,9 @@ private const val PLAYER_METHOD_CHANNEL = "com.musicdjstudio/player"
 private const val PLAYER_EVENT_CHANNEL = "com.musicdjstudio/player_events"
 private const val EQUALIZER_METHOD_CHANNEL = "com.musicdjstudio/equalizer"
 private const val DJ_ENGINE_TEST_CHANNEL = "com.musicdjstudio/dj_engine_test"
+private const val DJ_ENGINE_EVENT_CHANNEL = "com.musicdjstudio/dj_engine_events"
+private const val DJ_STATE_TICK_MS = 100L
+private const val DJ_VALUES_PER_DECK = 3
 
 /// How often progress ticks are pushed to Dart while playing.
 private const val PROGRESS_TICK_MS = 500L
@@ -43,6 +47,23 @@ class MainActivity : FlutterActivity() {
     private var progressRunnable: Runnable? = null
     private var sleepTimerRunnable: Runnable? = null
     private var playerListenerAttached = false
+
+    // Day 10 Phase 10f: live DJ deck state (position / duration / playing)
+    // pushed to Dart ~10x/second while a listener is attached - and only
+    // when something actually changed, so the channel is quiet when idle.
+    private var djEventSink: EventChannel.EventSink? = null
+    private var lastDjStates: DoubleArray? = null
+    private val djTickerHandler = Handler(Looper.getMainLooper())
+    private val djTicker = object : Runnable {
+        override fun run() {
+            val states = DjNativeEngine.nativeGetDeckStates()
+            if (lastDjStates?.contentEquals(states) != true) {
+                lastDjStates = states
+                djEventSink?.success(djStatesToMaps(states))
+            }
+            djTickerHandler.postDelayed(this, DJ_STATE_TICK_MS)
+        }
+    }
 
     // AudioFX effects - lazily created once an audio session exists,
     // attached to the ExoPlayer's audioSessionId. Recreated if the
@@ -66,15 +87,18 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // Start the service normally (NOT startForegroundService) - it
-        // does not need to be foreground yet, since nothing is playing.
-        // Media3's MediaSessionService promotes itself to foreground
-        // internally, exactly when play() creates a real notification -
-        // that's what satisfies Android's startForeground() timing
-        // window. Calling startForegroundService() here instead was the
-        // root cause of ForegroundServiceDidNotStartInTimeException: it
-        // started a timer with nothing yet to show in the notification.
-        startService(Intent(this, PlaybackService::class.java))
+        // PlaybackService is deliberately NOT started here. This runs
+        // inside Activity.onCreate, and on Android 12+ startService()
+        // throws BackgroundServiceStartNotAllowedException whenever the
+        // app isn't yet considered foreground at that instant (e.g. the
+        // activity is launched while the app is in the background) - a
+        // launch crash (Crashlytics issue 5e5e2dc593eb6622d3da55e654cce589).
+        // The service is started on the first setQueue instead, see
+        // handlePlayerMethodCall: always a user tap on a visible activity.
+        // (Still never startForegroundService(): that earlier caused
+        // ForegroundServiceDidNotStartInTimeException - Media3/our own
+        // updateNotification() promotes the service once play() has a
+        // real notification to show.)
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -104,6 +128,23 @@ class MainActivity : FlutterActivity() {
         // Oboe engine. Decoding runs on a background thread - MediaCodec
         // decode of a full track takes real time and must never block
         // the UI thread.
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DJ_ENGINE_EVENT_CHANNEL
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                djEventSink = sink
+                lastDjStates = null  // a new listener gets the current state right away
+                djTickerHandler.removeCallbacks(djTicker)
+                djTickerHandler.post(djTicker)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                djEventSink = null
+                djTickerHandler.removeCallbacks(djTicker)
+            }
+        })
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             DJ_ENGINE_TEST_CHANNEL
@@ -161,6 +202,28 @@ class MainActivity : FlutterActivity() {
                     val position = call.argument<Double>("position")?.toFloat() ?: 0.5f
                     val curve = call.argument<Int>("curve") ?: 0
                     DjNativeEngine.nativeSetCrossfader(position, curve)
+                    result.success(null)
+                }
+                "setRate" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val rate = call.argument<Double>("rate")?.toFloat() ?: 1.0f
+                    DjNativeEngine.nativeSetDeckRate(deckIndex, rate)
+                    result.success(null)
+                }
+                "seek" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val seconds = call.argument<Double>("seconds") ?: 0.0
+                    DjNativeEngine.nativeSeekDeck(deckIndex, seconds)
+                    result.success(null)
+                }
+                "setKeepScreenOn" -> {
+                    // DJ workspace: the display must not time out mid-mix.
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    if (enabled) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
                     result.success(null)
                 }
                 "stop" -> {
@@ -240,7 +303,20 @@ class MainActivity : FlutterActivity() {
     private fun handlePlayerMethodCall(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         val p = player()
         if (p == null) {
-            result.error("NO_PLAYER", "Playback service not ready yet", null)
+            if (call.method == "setQueue") {
+                // First playback of this process: no service yet. Start it
+                // now - a setQueue is always triggered by a user tap on a
+                // visible activity, exactly when Android allows
+                // startService() - then replay this call once the player
+                // exists. Any failure to start surfaces to Dart as a normal
+                // channel error (shown as the playback-error SnackBar)
+                // instead of crashing the app.
+                startService(Intent(this, PlaybackService::class.java))
+                PlaybackService.whenReady { handlePlayerMethodCall(call, result) }
+            } else {
+                // Nothing is playing, so there is nothing to pause/seek/skip.
+                result.error("NO_PLAYER", "Playback service not ready yet", null)
+            }
             return
         }
         attachPlayerListenerIfNeeded()
@@ -558,12 +634,25 @@ class MainActivity : FlutterActivity() {
         return tracks
     }
 
+    /// Native DoubleArray -> list of per-deck maps for Dart.
+    private fun djStatesToMaps(states: DoubleArray): List<Map<String, Any>> =
+        (0 until states.size / DJ_VALUES_PER_DECK).map { deck ->
+            val base = deck * DJ_VALUES_PER_DECK
+            mapOf(
+                "deckIndex" to deck,
+                "positionSeconds" to states[base],
+                "durationSeconds" to states[base + 1],
+                "isPlaying" to (states[base + 2] > 0.5)
+            )
+        }
+
     override fun onDestroy() {
         // Day 9 addition: release AudioFX effects to avoid leaking
         // native resources - the ExoPlayer/PlaybackService itself
         // already handles its own cleanup independently.
         releaseEffects()
         // Day 10 Phase 10a addition: stop the native Oboe test engine.
+        djTickerHandler.removeCallbacks(djTicker)
         DjNativeEngine.nativeStop()
         super.onDestroy()
     }

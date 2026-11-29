@@ -1,6 +1,7 @@
 import 'package:get_it/get_it.dart';
 import '../routing/auth_status_notifier.dart';
 import '../../features/auth/di/auth_injection.dart';
+import '../../features/dj_studio/di/dj_studio_injection.dart';
 import '../../features/equalizer/di/equalizer_injection.dart';
 import '../../features/library/di/library_injection.dart';
 import '../../features/player/di/player_injection.dart';
@@ -29,6 +30,7 @@ Future<void> configureDependencies() async {
   registerPlaylistsDependencies(getIt);
   registerPlayerDependencies(getIt);
   registerEqualizerDependencies(getIt);
+  registerDjStudioDependencies(getIt);
 
   // Future feature modules add one line each here, e.g.:
   //   registerDjStudioDependencies(getIt);

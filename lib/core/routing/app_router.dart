@@ -5,6 +5,7 @@ import 'auth_status_notifier.dart';
 import 'scaffold_with_nav_bar.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/dj_studio/presentation/screens/dj_studio_screen.dart';
+import '../../features/dj_studio/presentation/screens/dj_workspace_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/library/domain/entities/album.dart';
 import '../../features/library/domain/entities/artist.dart';
@@ -80,6 +81,11 @@ GoRouter buildAppRouter(AuthStatusNotifier authStatusNotifier) {
         path: AppRoute.equalizer.path,
         builder: (BuildContext context, GoRouterState state) =>
             const EqualizerScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.djWorkspace.path,
+        builder: (BuildContext context, GoRouterState state) =>
+            const DjWorkspaceScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (

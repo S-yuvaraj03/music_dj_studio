@@ -7,6 +7,7 @@ project("djaudioengine")
 # playback, dual-deck mixing, and crossfading - none of that matters
 # until this foundational build succeeds.
 add_library(djaudioengine SHARED
+    dj_mixer_core.cpp
     dj_audio_engine.cpp
     jni_bridge.cpp
 )

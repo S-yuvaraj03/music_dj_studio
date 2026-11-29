@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.C
@@ -44,6 +46,18 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         var instance: PlaybackService? = null
+
+        // Callers that need the service (and its player) to exist before
+        // they can proceed - see MainActivity's first setQueue. Only ever
+        // touched on the main thread (Service.onCreate and MethodChannel
+        // handlers both run there), so no locking is needed.
+        private val whenReadyCallbacks = mutableListOf<() -> Unit>()
+
+        /// Runs [action] once onCreate has finished building the player
+        /// and session - immediately, if that has already happened.
+        fun whenReady(action: () -> Unit) {
+            if (instance?.getPlayer() != null) action() else whenReadyCallbacks.add(action)
+        }
     }
 
     override fun onCreate() {
@@ -85,6 +99,14 @@ class PlaybackService : MediaSessionService() {
                 updateNotification(exoPlayer.isPlaying)
             }
         })
+
+        // Wake anything waiting for the service. Posted, so the callbacks
+        // run after onCreate has fully returned rather than inside it.
+        Handler(Looper.getMainLooper()).post {
+            val waiting = whenReadyCallbacks.toList()
+            whenReadyCallbacks.clear()
+            waiting.forEach { it() }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =

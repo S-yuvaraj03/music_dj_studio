@@ -28,14 +28,15 @@ Future<void> main() async {
   );
 
   await Hive.initFlutter();
-  Hive.registerAdapter(UserProfileHiveAdapter());
-  Hive.registerAdapter(TrackHiveAdapter());
-  Hive.registerAdapter(AlbumOverrideHiveAdapter());
-  Hive.registerAdapter(PlaylistHiveAdapter());
-  Hive.registerAdapter(FavoriteTrackHiveAdapter());
-  Hive.registerAdapter(PlaybackStatsHiveAdapter());
-  Hive.registerAdapter(BookmarkHiveAdapter());
-  Hive.registerAdapter(CustomEqualizerPresetHiveAdapter());
+  Hive
+    ..registerAdapter(UserProfileHiveAdapter())
+    ..registerAdapter(TrackHiveAdapter())
+    ..registerAdapter(AlbumOverrideHiveAdapter())
+    ..registerAdapter(PlaylistHiveAdapter())
+    ..registerAdapter(FavoriteTrackHiveAdapter())
+    ..registerAdapter(PlaybackStatsHiveAdapter())
+    ..registerAdapter(BookmarkHiveAdapter())
+    ..registerAdapter(CustomEqualizerPresetHiveAdapter());
 
   await configureDependencies();
 
@@ -67,8 +68,7 @@ class _MusicDjStudioAppState extends State<MusicDjStudioApp> {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<PlayerBloc>(
-      create: (_) =>
-          getIt<PlayerBloc>()..add(const PlayerStreamsSubscribed()),
+      create: (_) => getIt<PlayerBloc>()..add(const PlayerStreamsSubscribed()),
       child: MaterialApp.router(
         title: 'Music DJ Studio',
         debugShowCheckedModeBanner: false,

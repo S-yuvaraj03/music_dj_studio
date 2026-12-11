@@ -33,9 +33,11 @@ int main() {
         }
     });
 
+    std::thread prepper([&] { core.prepareSfxPads(); });  // races the main thread's own prepare below
+    core.prepareSfxPads();
     for (int i = 0; i < 30000; ++i) {
         const int deck = i % 2;
-        switch (i % 10) {
+        switch (i % 16) {
             case 0: core.play(deck); break;
             case 1: core.pause(deck); break;
             case 2: core.seek(deck, (i % 100) / 50.0); break;
@@ -45,11 +47,18 @@ int main() {
             case 6: { double v[DjMixerCore::kDeckCount * DjMixerCore::kStateValuesPerDeck]; core.getDeckStates(v); break; }
             case 7: if (i % 1000 == 7) core.loadTrack(deck, src.data(), src.size(), kSr, 2); break;
             case 8: if (i % 6000 == 8) core.stopAll(); break;
+            case 10: core.setReverse(deck, (i / 13) % 2 == 0); break;
+            case 11: core.brake(deck, 0.1f); break;
+            case 12: core.backspin(deck, 0.2f); break;
+            case 13: core.triggerSfxPad(i % 8); break;
+            case 14: core.setSfxGain((i % 10) / 10.0f); break;
+            case 15: if (i % 500 == 15) core.stopSfx(); break;
             default: break;
         }
     }
     stop.store(true);
     audio.join();
+    prepper.join();
     std::printf("stress: 30000 control calls against %ld rendered blocks - no crash\n", blocks.load());
     return 0;
 }

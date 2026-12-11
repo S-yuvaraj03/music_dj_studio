@@ -26,7 +26,16 @@ class DeckPanel extends StatelessWidget {
         final DjDeckViewState view = state.deck(deck);
         final DjStudioBloc bloc = context.read<DjStudioBloc>();
 
-        return Card(
+        return Theme(
+          data: Theme.of(context).copyWith(
+            sliderTheme: Theme.of(context).sliderTheme.copyWith(
+                  overlayShape:
+                      const RoundSliderOverlayShape(overlayRadius: 14),
+                  thumbShape:
+                      const RoundSliderThumbShape(enabledThumbRadius: 8),
+                ),
+          ),
+          child: Card(
           margin: EdgeInsets.zero,
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -38,6 +47,15 @@ class DeckPanel extends StatelessWidget {
                 children: <Widget>[
                   _DeckHeader(deck: deck, track: view.track),
                   const SizedBox(height: 8),
+                  if (view.hasTrack) ...<Widget>[
+                    _TempoRow(
+                      deck: deck,
+                      view: view,
+                      canSync: view.bpm != null &&
+                          state.deck(_otherDeck(deck)).playingBpm != null,
+                    ),
+                    const SizedBox(height: 4),
+                  ],
                   Row(
                     children: <Widget>[
                       FilledButton.tonalIcon(
@@ -67,6 +85,7 @@ class DeckPanel extends StatelessWidget {
                     ],
                   ),
                   if (view.hasTrack) ...<Widget>[
+                    _PerformanceRow(deck: deck, view: view),
                     DeckSeekBar(
                       position: view.position,
                       duration: view.duration,
@@ -127,6 +146,7 @@ class DeckPanel extends StatelessWidget {
               ),
             ),
           ),
+        ),
         );
       },
     );
@@ -181,4 +201,100 @@ String _rateLabel(double rate) {
   final double percent = (rate - 1.0) * 100;
   final String sign = percent >= 0 ? '+' : '';
   return '$sign${percent.toStringAsFixed(1)}%';
+}
+
+/// Detected tempo, with x2 / /2 octave correction and a one-shot SYNC to the
+/// other deck. A "~" in front means the detector was not confident.
+class _TempoRow extends StatelessWidget {
+  const _TempoRow({
+    required this.deck,
+    required this.view,
+    required this.canSync,
+  });
+
+  final DeckId deck;
+  final DjDeckViewState view;
+  final bool canSync;
+
+  @override
+  Widget build(BuildContext context) {
+    final DjStudioBloc bloc = context.read<DjStudioBloc>();
+
+    return Row(
+      children: <Widget>[
+        Text(
+          _bpmLabel(view),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const Spacer(),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Half tempo',
+          onPressed: view.bpm == null || view.bpmOctave <= -1
+              ? null
+              : () => bloc.add(DjBpmOctaveShifted(deck: deck, shift: -1)),
+          icon: const Text('/2'),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Double tempo',
+          onPressed: view.bpm == null || view.bpmOctave >= 1
+              ? null
+              : () => bloc.add(DjBpmOctaveShifted(deck: deck, shift: 1)),
+          icon: const Text('x2'),
+        ),
+        TextButton(
+          onPressed: canSync ? () => bloc.add(DjSyncRequested(deck)) : null,
+          child: const Text('SYNC'),
+        ),
+      ],
+    );
+  }
+}
+
+// Below this detector confidence the tempo is shown as a guess ("~").
+const double _confidentBpm = 0.6;
+
+DeckId _otherDeck(DeckId deck) => deck == DeckId.a ? DeckId.b : DeckId.a;
+
+String _bpmLabel(DjDeckViewState view) {
+  final double? playing = view.playingBpm;
+  if (playing == null) return 'BPM  --';
+  final bool unsure = (view.analysis?.confidence ?? 0) < _confidentBpm;
+  final String prefix = unsure ? '~' : '';
+  return 'BPM  $prefix${playing.toStringAsFixed(1)}';
+}
+
+/// Performance controls: reverse (latching), brake, backspin.
+class _PerformanceRow extends StatelessWidget {
+  const _PerformanceRow({required this.deck, required this.view});
+
+  final DeckId deck;
+  final DjDeckViewState view;
+
+  @override
+  Widget build(BuildContext context) {
+    final DjStudioBloc bloc = context.read<DjStudioBloc>();
+
+    return Wrap(
+      spacing: 8,
+      children: <Widget>[
+        FilterChip(
+          label: const Text('REV'),
+          selected: view.isReversed,
+          onSelected: (_) => bloc.add(DjReverseToggled(deck)),
+        ),
+        ActionChip(
+          label: const Text('BRAKE'),
+          onPressed:
+              view.isPlaying ? () => bloc.add(DjBrakeRequested(deck)) : null,
+        ),
+        ActionChip(
+          label: const Text('BACKSPIN'),
+          onPressed:
+              view.isPlaying ? () => bloc.add(DjBackspinRequested(deck)) : null,
+        ),
+      ],
+    );
+  }
 }

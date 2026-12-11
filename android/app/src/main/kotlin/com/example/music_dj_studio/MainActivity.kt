@@ -35,7 +35,7 @@ private const val EQUALIZER_METHOD_CHANNEL = "com.musicdjstudio/equalizer"
 private const val DJ_ENGINE_TEST_CHANNEL = "com.musicdjstudio/dj_engine_test"
 private const val DJ_ENGINE_EVENT_CHANNEL = "com.musicdjstudio/dj_engine_events"
 private const val DJ_STATE_TICK_MS = 100L
-private const val DJ_VALUES_PER_DECK = 3
+private const val DJ_VALUES_PER_DECK = 4
 
 /// How often progress ticks are pushed to Dart while playing.
 private const val PROGRESS_TICK_MS = 500L
@@ -163,21 +163,35 @@ class MainActivity : FlutterActivity() {
                     }
                     Thread {
                         val decoded = AudioDecoder.decode(filePath)
+                        // All the heavy native work - resampling and tempo
+                        // analysis - stays on this background thread; only
+                        // the reply goes back to the main thread.
+                        val reply: Map<String, Any>? = if (decoded == null) {
+                            null
+                        } else {
+                            val started = DjNativeEngine.nativeLoadTrack(
+                                deckIndex,
+                                decoded.pcmFloatData,
+                                decoded.sampleRate,
+                                decoded.channelCount
+                            )
+                            val analysis = DjNativeEngine.nativeGetTrackAnalysis(deckIndex)
+                            mapOf(
+                                "started" to started,
+                                "bpm" to analysis[0],
+                                "bpmConfidence" to analysis[1],
+                                "firstBeatSeconds" to analysis[2]
+                            )
+                        }
                         Handler(Looper.getMainLooper()).post {
-                            if (decoded == null) {
+                            if (reply == null) {
                                 result.error(
                                     "DECODE_FAILED",
                                     "Could not decode audio file",
                                     null
                                 )
                             } else {
-                                val success = DjNativeEngine.nativeLoadTrack(
-                                    deckIndex,
-                                    decoded.pcmFloatData,
-                                    decoded.sampleRate,
-                                    decoded.channelCount
-                                )
-                                result.success(success)
+                                result.success(reply)
                             }
                         }
                     }.start()
@@ -214,6 +228,56 @@ class MainActivity : FlutterActivity() {
                     val deckIndex = call.argument<Int>("deckIndex") ?: 0
                     val seconds = call.argument<Double>("seconds") ?: 0.0
                     DjNativeEngine.nativeSeekDeck(deckIndex, seconds)
+                    result.success(null)
+                }
+                "setReverse" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    DjNativeEngine.nativeSetDeckReverse(deckIndex, enabled)
+                    result.success(null)
+                }
+                "brake" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val seconds = call.argument<Double>("seconds")?.toFloat() ?: 1.0f
+                    DjNativeEngine.nativeBrakeDeck(deckIndex, seconds)
+                    result.success(null)
+                }
+                "backspin" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val seconds = call.argument<Double>("seconds")?.toFloat() ?: 1.0f
+                    DjNativeEngine.nativeBackspinDeck(deckIndex, seconds)
+                    result.success(null)
+                }
+                "prepareSfx" -> {
+                    // Opening the audio output and synthesizing the pads takes
+                    // tens of milliseconds - keep it off the main thread.
+                    Thread {
+                        val ready = DjNativeEngine.nativePrepareSfx()
+                        Handler(Looper.getMainLooper()).post {
+                            if (ready) {
+                                result.success(null)
+                            } else {
+                                result.error(
+                                    "SFX_PREPARE_FAILED",
+                                    "Could not open the audio output",
+                                    null
+                                )
+                            }
+                        }
+                    }.start()
+                }
+                "triggerSfxPad" -> {
+                    val padIndex = call.argument<Int>("padIndex") ?: -1
+                    DjNativeEngine.nativeTriggerSfxPad(padIndex)
+                    result.success(null)
+                }
+                "stopSfx" -> {
+                    DjNativeEngine.nativeStopSfx()
+                    result.success(null)
+                }
+                "setSfxGain" -> {
+                    val gain = call.argument<Double>("gain")?.toFloat() ?: 0.8f
+                    DjNativeEngine.nativeSetSfxGain(gain)
                     result.success(null)
                 }
                 "setKeepScreenOn" -> {
@@ -642,7 +706,8 @@ class MainActivity : FlutterActivity() {
                 "deckIndex" to deck,
                 "positionSeconds" to states[base],
                 "durationSeconds" to states[base + 1],
-                "isPlaying" to (states[base + 2] > 0.5)
+                "isPlaying" to (states[base + 2] > 0.5),
+                "isReversed" to (states[base + 3] > 0.5)
             )
         }
 

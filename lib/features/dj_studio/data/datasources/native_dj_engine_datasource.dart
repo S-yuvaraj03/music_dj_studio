@@ -9,6 +9,14 @@ import '../../domain/entities/dj_deck_state.dart';
 const String djEngineMethodChannelName = 'com.musicdjstudio/dj_engine_test';
 const String djEngineEventChannelName = 'com.musicdjstudio/dj_engine_events';
 
+/// What the native side answers when a track is loaded.
+typedef NativeLoadResult = ({
+  bool started,
+  double bpm,
+  double bpmConfidence,
+  double firstBeatSeconds,
+});
+
 /// The only class that talks to the native Oboe/C++ DJ engine.
 class NativeDjEngineDataSource {
   const NativeDjEngineDataSource();
@@ -33,6 +41,7 @@ class NativeDjEngineDataSource {
         position: _secondsToDuration(m['positionSeconds']! as double),
         duration: _secondsToDuration(m['durationSeconds']! as double),
         isPlaying: m['isPlaying']! as bool,
+        isReversed: m['isReversed'] as bool? ?? false,
       );
     }).toList();
   }
@@ -42,14 +51,22 @@ class NativeDjEngineDataSource {
 
   Stream<List<DjDeckState>> deckStates() => _deckStates;
 
-  /// Decodes [filePath] (background thread, native side) and starts it on
-  /// [deckIndex]. Returns false if playback could not start.
-  Future<bool> loadTrack(int deckIndex, String filePath) async {
-    final bool? result = await _channel.invokeMethod<bool>(
+  /// Decodes [filePath] (background thread, native side), starts it on
+  /// [deckIndex] and reports its tempo analysis. `started` is false if
+  /// playback could not start.
+  Future<NativeLoadResult> loadTrack(int deckIndex, String filePath) async {
+    final Map<Object?, Object?>? reply =
+        await _channel.invokeMapMethod<Object?, Object?>(
       'loadTrack',
       <String, dynamic>{'deckIndex': deckIndex, 'filePath': filePath},
     );
-    return result ?? false;
+    return (
+      started: reply?['started'] as bool? ?? false,
+      bpm: (reply?['bpm'] as num?)?.toDouble() ?? 0.0,
+      bpmConfidence: (reply?['bpmConfidence'] as num?)?.toDouble() ?? 0.0,
+      firstBeatSeconds:
+          (reply?['firstBeatSeconds'] as num?)?.toDouble() ?? 0.0,
+    );
   }
 
   Future<void> play(int deckIndex) => _channel.invokeMethod<void>(
@@ -87,6 +104,44 @@ class NativeDjEngineDataSource {
       _channel.invokeMethod<void>(
         'setCrossfader',
         <String, dynamic>{'position': position, 'curve': curve.nativeId},
+      );
+
+  Future<void> setReverse(int deckIndex, bool reversed) =>
+      _channel.invokeMethod<void>(
+        'setReverse',
+        <String, dynamic>{'deckIndex': deckIndex, 'enabled': reversed},
+      );
+
+  Future<void> brake(int deckIndex, Duration duration) =>
+      _channel.invokeMethod<void>(
+        'brake',
+        <String, dynamic>{
+          'deckIndex': deckIndex,
+          'seconds': duration.inMilliseconds / 1000.0,
+        },
+      );
+
+  Future<void> backspin(int deckIndex, Duration duration) =>
+      _channel.invokeMethod<void>(
+        'backspin',
+        <String, dynamic>{
+          'deckIndex': deckIndex,
+          'seconds': duration.inMilliseconds / 1000.0,
+        },
+      );
+
+  Future<void> prepareSfx() => _channel.invokeMethod<void>('prepareSfx');
+
+  Future<void> triggerSfxPad(int padIndex) => _channel.invokeMethod<void>(
+        'triggerSfxPad',
+        <String, dynamic>{'padIndex': padIndex},
+      );
+
+  Future<void> stopSfx() => _channel.invokeMethod<void>('stopSfx');
+
+  Future<void> setSfxGain(double gain) => _channel.invokeMethod<void>(
+        'setSfxGain',
+        <String, dynamic>{'gain': gain},
       );
 
   Future<void> setScreenAwake(bool awake) => _channel.invokeMethod<void>(

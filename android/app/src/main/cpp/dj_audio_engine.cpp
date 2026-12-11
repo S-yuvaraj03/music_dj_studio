@@ -44,6 +44,15 @@ bool DjAudioEngine::loadTrack(int deckIndex, const float *pcmData,
                            channelCount);
 }
 
+bool DjAudioEngine::prepareSfx() {
+    {
+        std::lock_guard<std::mutex> lock(mStreamMutex);
+        if (!ensureStreamOpen()) return false;
+    }
+    mCore.prepareSfxPads();
+    return true;
+}
+
 void DjAudioEngine::stopAll() {
     std::shared_ptr<oboe::AudioStream> stream;
     {

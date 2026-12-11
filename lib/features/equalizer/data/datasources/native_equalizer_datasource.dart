@@ -10,7 +10,7 @@ class NativeEqualizerDataSource {
   Future<Map<Object?, Object?>?> getCapabilities() =>
       _channel.invokeMapMethod<Object?, Object?>('getCapabilities');
 
-  Future<void> setEnabled(bool enabled) => _channel.invokeMethod<void>(
+  Future<void> setEnabled({required bool enabled}) => _channel.invokeMethod<void>(
         'setEnabled',
         <String, dynamic>{'enabled': enabled},
       );

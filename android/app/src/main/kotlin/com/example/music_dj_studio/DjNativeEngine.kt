@@ -22,5 +22,27 @@ object DjNativeEngine {
     /// Per deck, kStateValuesPerDeck (3) doubles: position seconds,
     /// duration seconds, 1.0 if playing.
     external fun nativeGetDeckStates(): DoubleArray
+
+    /// Tempo analysis of the track on [deckIndex], computed when it loaded:
+    /// [bpm (0 = unknown), confidence 0..1, first beat in seconds].
+    external fun nativeGetTrackAnalysis(deckIndex: Int): DoubleArray
+
+    /// Play a deck backwards (true) or forwards (false).
+    external fun nativeSetDeckReverse(deckIndex: Int, reversed: Boolean)
+
+    /// Turntable-style stop over [seconds].
+    external fun nativeBrakeDeck(deckIndex: Int, seconds: Float)
+
+    /// Fast rewind winding down over [seconds], then back to normal play.
+    external fun nativeBackspinDeck(deckIndex: Int, seconds: Float)
+
+    /// Opens the audio output and synthesizes the sound-effect pads. Takes
+    /// tens of milliseconds - call off the main thread. False if the output
+    /// could not be opened.
+    external fun nativePrepareSfx(): Boolean
+
+    external fun nativeTriggerSfxPad(padIndex: Int)
+    external fun nativeStopSfx()
+    external fun nativeSetSfxGain(gain: Float)
     external fun nativeStop()
 }

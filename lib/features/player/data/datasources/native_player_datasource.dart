@@ -70,7 +70,7 @@ class NativePlayerDataSource {
   /// [mode] is one of 'off' | 'one' | 'all' - native maps this to its
   /// own repeat-mode constants (ExoPlayer's REPEAT_MODE_*, or manual
   /// AVQueuePlayer looping on iOS).
-  Future<void> setShuffleModeEnabled(bool enabled) =>
+  Future<void> setShuffleModeEnabled({required bool enabled}) =>
       _methodChannel.invokeMethod<void>(
         'setShuffleModeEnabled',
         <String, dynamic>{'enabled': enabled},

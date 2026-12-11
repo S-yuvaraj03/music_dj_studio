@@ -28,7 +28,7 @@ abstract interface class PlayerRepository {
   /// current playback - backs "add to queue" from Search.
   Future<Result<void>> addToQueue(Track track);
 
-  Future<Result<void>> setShuffleEnabled(bool enabled);
+  Future<Result<void>> setShuffleEnabled({required bool enabled});
   Future<Result<void>> setRepeatMode(RepeatMode mode);
   Future<Result<void>> setPlaybackSpeed(double speed);
 

@@ -43,5 +43,5 @@ abstract interface class LibraryBrowseRepository {
 
   /// Persisted Grid/List display preference for the browse tabs.
   Future<Result<bool>> getUseGridView();
-  Future<Result<void>> setUseGridView(bool useGrid);
+  Future<Result<void>> setUseGridView({required bool useGrid});
 }

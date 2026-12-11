@@ -7,6 +7,8 @@ import '../data/repositories/dj_engine_repository_impl.dart';
 import '../data/repositories/main_player_gateway_impl.dart';
 import '../domain/repositories/dj_engine_repository.dart';
 import '../domain/repositories/main_player_gateway.dart';
+import '../domain/usecases/backspin_deck_usecase.dart';
+import '../domain/usecases/brake_deck_usecase.dart';
 import '../domain/usecases/load_track_to_deck_usecase.dart';
 import '../domain/usecases/pause_deck_usecase.dart';
 import '../domain/usecases/pause_main_player_usecase.dart';
@@ -16,6 +18,11 @@ import '../domain/usecases/seek_deck_usecase.dart';
 import '../domain/usecases/set_crossfader_usecase.dart';
 import '../domain/usecases/set_deck_gain_usecase.dart';
 import '../domain/usecases/set_deck_rate_usecase.dart';
+import '../domain/usecases/prepare_sfx_usecase.dart';
+import '../domain/usecases/set_deck_reverse_usecase.dart';
+import '../domain/usecases/set_sfx_volume_usecase.dart';
+import '../domain/usecases/stop_sfx_usecase.dart';
+import '../domain/usecases/trigger_sfx_pad_usecase.dart';
 import '../domain/usecases/set_screen_awake_usecase.dart';
 import '../presentation/bloc/dj_studio_bloc.dart';
 
@@ -60,6 +67,27 @@ void registerDjStudioDependencies(GetIt getIt) {
     ..registerLazySingleton<PauseMainPlayerUseCase>(
       () => PauseMainPlayerUseCase(getIt<MainPlayerGateway>()),
     )
+    ..registerLazySingleton<SetDeckReverseUseCase>(
+      () => SetDeckReverseUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<BrakeDeckUseCase>(
+      () => BrakeDeckUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<BackspinDeckUseCase>(
+      () => BackspinDeckUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<PrepareSfxUseCase>(
+      () => PrepareSfxUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<TriggerSfxPadUseCase>(
+      () => TriggerSfxPadUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<StopSfxUseCase>(
+      () => StopSfxUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<SetSfxVolumeUseCase>(
+      () => SetSfxVolumeUseCase(getIt<DjEngineRepository>()),
+    )
     // Factory, not singleton: every time the workspace opens it gets a
     // fresh bloc, and closing the workspace closes the bloc (which stops
     // the engine and lets the screen sleep again).
@@ -78,6 +106,13 @@ void registerDjStudioDependencies(GetIt getIt) {
         setScreenAwake: getIt<SetScreenAwakeUseCase>(),
         releaseDjEngine: getIt<ReleaseDjEngineUseCase>(),
         pauseMainPlayer: getIt<PauseMainPlayerUseCase>(),
+        setDeckReverse: getIt<SetDeckReverseUseCase>(),
+        brakeDeck: getIt<BrakeDeckUseCase>(),
+        backspinDeck: getIt<BackspinDeckUseCase>(),
+        prepareSfx: getIt<PrepareSfxUseCase>(),
+        triggerSfxPad: getIt<TriggerSfxPadUseCase>(),
+        stopSfx: getIt<StopSfxUseCase>(),
+        setSfxVolume: getIt<SetSfxVolumeUseCase>(),
       ),
     );
 }

@@ -4,7 +4,7 @@ import '../entities/equalizer_capabilities.dart';
 
 abstract interface class EqualizerRepository {
   Future<Result<EqualizerCapabilities>> getCapabilities();
-  Future<Result<void>> setEnabled(bool enabled);
+  Future<Result<void>> setEnabled({required bool enabled});
   Future<Result<List<int>>> getCurrentBandLevels();
   Future<Result<void>> setBandLevel(int bandIndex, int levelMillibels);
   Future<Result<void>> applyNativePreset(int presetIndex);

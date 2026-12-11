@@ -2,14 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/error/failures.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/usecase/usecase.dart';
 import '../../../library/domain/entities/track.dart';
 import '../../../library/domain/usecases/get_all_tracks_usecase.dart';
 import '../../domain/entities/deck_id.dart';
+import '../../domain/entities/dj_limits.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/track_analysis.dart';
 import '../../domain/repositories/dj_engine_repository.dart';
 import '../../domain/repositories/main_player_gateway.dart';
+import '../../domain/usecases/backspin_deck_usecase.dart';
+import '../../domain/usecases/brake_deck_usecase.dart';
 import '../../domain/usecases/load_track_to_deck_usecase.dart';
 import '../../domain/usecases/pause_deck_usecase.dart';
 import '../../domain/usecases/pause_main_player_usecase.dart';
@@ -19,6 +24,11 @@ import '../../domain/usecases/seek_deck_usecase.dart';
 import '../../domain/usecases/set_crossfader_usecase.dart';
 import '../../domain/usecases/set_deck_gain_usecase.dart';
 import '../../domain/usecases/set_deck_rate_usecase.dart';
+import '../../domain/usecases/prepare_sfx_usecase.dart';
+import '../../domain/usecases/set_deck_reverse_usecase.dart';
+import '../../domain/usecases/set_sfx_volume_usecase.dart';
+import '../../domain/usecases/stop_sfx_usecase.dart';
+import '../../domain/usecases/trigger_sfx_pad_usecase.dart';
 import '../../domain/usecases/set_screen_awake_usecase.dart';
 import 'dj_studio_event.dart';
 import 'dj_studio_state.dart';
@@ -38,6 +48,13 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     required SetScreenAwakeUseCase setScreenAwake,
     required ReleaseDjEngineUseCase releaseDjEngine,
     required PauseMainPlayerUseCase pauseMainPlayer,
+    required SetDeckReverseUseCase setDeckReverse,
+    required BrakeDeckUseCase brakeDeck,
+    required BackspinDeckUseCase backspinDeck,
+    required PrepareSfxUseCase prepareSfx,
+    required TriggerSfxPadUseCase triggerSfxPad,
+    required StopSfxUseCase stopSfx,
+    required SetSfxVolumeUseCase setSfxVolume,
   })  : _engine = engine,
         _mainPlayer = mainPlayer,
         _getAllTracks = getAllTracks,
@@ -51,6 +68,13 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
         _setScreenAwake = setScreenAwake,
         _releaseDjEngine = releaseDjEngine,
         _pauseMainPlayer = pauseMainPlayer,
+        _setDeckReverse = setDeckReverse,
+        _brakeDeck = brakeDeck,
+        _backspinDeck = backspinDeck,
+        _prepareSfx = prepareSfx,
+        _triggerSfxPad = triggerSfxPad,
+        _stopSfx = stopSfx,
+        _setSfxVolume = setSfxVolume,
         super(const DjStudioState()) {
     on<DjStudioStarted>(_onStarted);
     on<DjTrackLoadRequested>(_onTrackLoadRequested);
@@ -60,6 +84,14 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     on<DjDeckRateChanged>(_onDeckRateChanged);
     on<DjCrossfaderMoved>(_onCrossfaderMoved);
     on<DjCrossfaderCurveChanged>(_onCrossfaderCurveChanged);
+    on<DjBpmOctaveShifted>(_onBpmOctaveShifted);
+    on<DjSyncRequested>(_onSyncRequested);
+    on<DjReverseToggled>(_onReverseToggled);
+    on<DjBrakeRequested>(_onBrakeRequested);
+    on<DjBackspinRequested>(_onBackspinRequested);
+    on<DjSfxPadPressed>(_onSfxPadPressed);
+    on<DjSfxStopRequested>(_onSfxStopRequested);
+    on<DjSfxVolumeChanged>(_onSfxVolumeChanged);
     on<DjFailureAcknowledged>(_onFailureAcknowledged);
     on<DjDeckStatesReceived>(_onDeckStatesReceived);
     on<DjMainPlayerStarted>(_onMainPlayerStarted);
@@ -79,6 +111,13 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
   final SetScreenAwakeUseCase _setScreenAwake;
   final ReleaseDjEngineUseCase _releaseDjEngine;
   final PauseMainPlayerUseCase _pauseMainPlayer;
+  final SetDeckReverseUseCase _setDeckReverse;
+  final BrakeDeckUseCase _brakeDeck;
+  final BackspinDeckUseCase _backspinDeck;
+  final PrepareSfxUseCase _prepareSfx;
+  final TriggerSfxPadUseCase _triggerSfxPad;
+  final StopSfxUseCase _stopSfx;
+  final SetSfxVolumeUseCase _setSfxVolume;
 
   StreamSubscription<List<DjDeckState>>? _statesSub;
   StreamSubscription<bool>? _mainPlayingSub;
@@ -130,6 +169,20 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
       emit,
     );
 
+    // Open the audio output and synthesize the pad sounds (the native side
+    // does this off the UI thread); the pads stay disabled until it is done.
+    final Result<void> sfx = await _prepareSfx(const NoParams());
+    switch (sfx) {
+      case Success<void>():
+        emit(state.copyWith(isSfxReady: true));
+        _emitIfFailed(
+          await _setSfxVolume(SetSfxVolumeParams(volume: state.sfxVolume)),
+          emit,
+        );
+      case Error<void>(:final failure):
+        emit(state.copyWith(failure: failure));
+    }
+
     final Result<List<Track>> tracks = await _getAllTracks(const NoParams());
     switch (tracks) {
       case Success<List<Track>>(:final data):
@@ -151,20 +204,23 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     );
     await _yieldMainPlayer(emit);
 
-    final Result<void> result = await _loadTrackToDeck(
+    final Result<TrackAnalysis> result = await _loadTrackToDeck(
       LoadTrackToDeckParams(deck: event.deck, track: event.track),
     );
     switch (result) {
-      case Success<void>():
+      case Success<TrackAnalysis>(:final data):
         emit(
           state.withDeck(
             event.deck,
-            state
-                .deck(event.deck)
-                .copyWith(track: event.track, isLoading: false),
+            state.deck(event.deck).copyWith(
+                  track: event.track,
+                  analysis: data,
+                  bpmOctave: 0,
+                  isLoading: false,
+                ),
           ),
         );
-      case Error<void>(:final failure):
+      case Error<TrackAnalysis>(:final failure):
         emit(
           state
               .withDeck(
@@ -212,6 +268,7 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
             position: event.position,
             duration: engineState.duration,
             isPlaying: engineState.isPlaying,
+            isReversed: engineState.isReversed,
           ),
         ),
       ),
@@ -274,6 +331,103 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
   ) async {
     emit(state.copyWith(curve: event.curve));
     await _applyCrossfader(emit);
+  }
+
+  Future<void> _onReverseToggled(
+    DjReverseToggled event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState deck = state.deck(event.deck);
+    if (!deck.hasTrack) return;
+    _emitIfFailed(
+      await _setDeckReverse(
+        SetDeckReverseParams(deck: event.deck, reversed: !deck.isReversed),
+      ),
+      emit,
+    );
+  }
+
+  Future<void> _onBrakeRequested(
+    DjBrakeRequested event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    if (!state.deck(event.deck).isPlaying) return;
+    _emitIfFailed(await _brakeDeck(BrakeDeckParams(deck: event.deck)), emit);
+  }
+
+  Future<void> _onBackspinRequested(
+    DjBackspinRequested event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    if (!state.deck(event.deck).isPlaying) return;
+    _emitIfFailed(
+      await _backspinDeck(BackspinDeckParams(deck: event.deck)),
+      emit,
+    );
+  }
+
+  Future<void> _onSfxPadPressed(
+    DjSfxPadPressed event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    if (!state.isSfxReady) return;
+    _emitIfFailed(
+      await _triggerSfxPad(TriggerSfxPadParams(pad: event.pad)),
+      emit,
+    );
+  }
+
+  Future<void> _onSfxStopRequested(
+    DjSfxStopRequested event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    _emitIfFailed(await _stopSfx(const NoParams()), emit);
+  }
+
+  Future<void> _onSfxVolumeChanged(
+    DjSfxVolumeChanged event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    emit(state.copyWith(sfxVolume: event.volume));
+    _emitIfFailed(
+      await _setSfxVolume(SetSfxVolumeParams(volume: event.volume)),
+      emit,
+    );
+  }
+
+  void _onBpmOctaveShifted(
+    DjBpmOctaveShifted event,
+    Emitter<DjStudioState> emit,
+  ) {
+    final DjDeckViewState deck = state.deck(event.deck);
+    int shifted = deck.bpmOctave + event.shift;
+    if (shifted > 1) shifted = 1;
+    if (shifted < -1) shifted = -1;
+    emit(state.withDeck(event.deck, deck.copyWith(bpmOctave: shifted)));
+  }
+
+  /// One-shot tempo match: sets this deck's speed so its tempo equals the
+  /// other deck's CURRENT tempo (the other deck's own speed setting
+  /// included). It does not follow later speed changes, and it matches
+  /// tempo only - not beat alignment.
+  void _onSyncRequested(DjSyncRequested event, Emitter<DjStudioState> emit) {
+    final DeckId other = event.deck == DeckId.a ? DeckId.b : DeckId.a;
+    final double? mine = state.deck(event.deck).bpm;
+    final double? theirs = state.deck(other).playingBpm;
+    if (mine == null || theirs == null) return;
+
+    final double targetRate = theirs / mine;
+    if (targetRate < DjLimits.minRate || targetRate > DjLimits.maxRate) {
+      emit(
+        state.copyWith(
+          failure: const UnknownFailure(
+            'The tempos are too far apart to sync - try the x2 or /2 button.',
+          ),
+        ),
+      );
+      return;
+    }
+    add(DjDeckRateChanged(deck: event.deck, rate: targetRate));
   }
 
   void _onFailureAcknowledged(

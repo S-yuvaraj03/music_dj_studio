@@ -174,7 +174,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     Emitter<PlayerState> emit,
   ) async {
     await _setShuffleEnabled(
-      SetShuffleEnabledParams(!state.queue.shuffleEnabled),
+      SetShuffleEnabledParams(enabled: !state.queue.shuffleEnabled),
     );
   }
 

@@ -73,7 +73,7 @@ class PlayerRepositoryImpl implements PlayerRepository {
           .toList();
 
       await _native.setQueue(items, startIndex);
-      await _native.setShuffleModeEnabled(_queue.shuffleEnabled);
+      await _native.setShuffleModeEnabled(enabled: _queue.shuffleEnabled);
       await _native.setRepeatMode(_repeatModeToNative(_queue.repeatMode));
       await _native.play();
 
@@ -157,9 +157,9 @@ class PlayerRepositoryImpl implements PlayerRepository {
       _guarded(() => _native.setPlaybackSpeed(speed));
 
   @override
-  Future<Result<void>> setShuffleEnabled(bool enabled) async {
+  Future<Result<void>> setShuffleEnabled({required bool enabled}) async {
     final Result<void> result = await _guarded(
-      () => _native.setShuffleModeEnabled(enabled),
+      () => _native.setShuffleModeEnabled(enabled: enabled),
     );
     if (result.isSuccess) {
       _updateQueue(_queue.copyWith(shuffleEnabled: enabled));

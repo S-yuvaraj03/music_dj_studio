@@ -34,7 +34,19 @@ public:
     void setGain(int deckIndex, float gain) { mCore.setGain(deckIndex, gain); }
     void setRate(int deckIndex, float rate) { mCore.setRate(deckIndex, rate); }
     void setCrossfader(float position, int curve) { mCore.setCrossfader(position, curve); }
+    void setReverse(int deckIndex, bool reversed) { mCore.setReverse(deckIndex, reversed); }
+    void brake(int deckIndex, float seconds) { mCore.brake(deckIndex, seconds); }
+    void backspin(int deckIndex, float seconds) { mCore.backspin(deckIndex, seconds); }
+
+    /// Opens the output stream (so the first pad tap has no start-up delay)
+    /// and synthesizes the pad sounds. Takes tens of milliseconds: call it
+    /// from a background thread. Returns false if the stream cannot open.
+    bool prepareSfx();
+    void triggerSfxPad(int padIndex) { mCore.triggerSfxPad(padIndex); }
+    void stopSfx() { mCore.stopSfx(); }
+    void setSfxGain(float gain) { mCore.setSfxGain(gain); }
     void getDeckStates(double *out) { mCore.getDeckStates(out); }
+    void getTrackAnalysis(int deckIndex, double *out) { mCore.getTrackAnalysis(deckIndex, out); }
 
     /// Closes the stream, then empties both decks.
     void stopAll();

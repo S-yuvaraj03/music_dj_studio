@@ -6,6 +6,9 @@
 #include <mutex>
 #include <vector>
 
+#include "bpm_detector.h"
+#include "sfx_synth.h"
+
 /// The platform-neutral heart of the DJ engine: two decks, resampling to
 /// one engine rate, per-block gain / rate / transport ramps, crossfader,
 /// click-free seek, and state reporting.
@@ -26,7 +29,10 @@ public:
     static constexpr int kDeckCount = 2;
 
     // Values per deck written by getDeckStates().
-    static constexpr int kStateValuesPerDeck = 3;
+    static constexpr int kStateValuesPerDeck = 4;
+
+    // Values per deck written by getTrackAnalysis().
+    static constexpr int kAnalysisValuesPerDeck = 3;
 
     // Fixed engine format: every track is resampled to this at load time.
     static constexpr int32_t kSampleRate = 48000;
@@ -42,6 +48,32 @@ public:
     // or below would freeze or reverse the read head.
     static constexpr float kMinRate = 0.25f;
     static constexpr float kMaxRate = 4.0f;
+
+    // --- speed gliding (reverse, brake, backspin) ---
+    // How fast the deck's speed may change, in speed units per second. A
+    // speed slider move is effectively instant; reversing glides through zero
+    // like a record changing direction (+1 -> -1 takes 0.25 s).
+    static constexpr float kSlewNormal = 10000.0f;
+    static constexpr float kSlewReverse = 8.0f;
+    // Backspin: wind backwards to this speed, then decelerate to a stop.
+    static constexpr float kBackspinPeakRate = 3.0f;
+    static constexpr float kBackspinAttackSlew = 40.0f;
+    static constexpr float kMinGlideSeconds = 0.05f;
+    static constexpr float kMaxGlideSeconds = 10.0f;
+    // Below this speed a brake / backspin counts as stopped.
+    static constexpr float kGlideDoneRate = 0.03f;
+    // Output level falls off below speed 1/kSpeedGainSlope, like a record
+    // slowing down (the cartridge's output follows the groove's speed), so
+    // a brake fades out instead of ending on a held DC value.
+    static constexpr float kSpeedGainSlope = 5.0f;
+
+    // --- sound-effect pads ---
+    static constexpr int kSfxPadCount = sfx::kPadCount;
+    static constexpr int kMaxSfxVoices = 16;
+    static constexpr float kDefaultSfxGain = 0.8f;
+    // A pad that is retriggered or stopped fades out over this many frames
+    // (5 ms) instead of cutting off - a hard cut is a click.
+    static constexpr int kSfxFadeFrames = 240;
 
     /// Resamples [pcmData] (interleaved float at [sourceSampleRate] /
     /// [channelCount]) to the engine format and starts it playing on deck
@@ -72,11 +104,53 @@ public:
     /// half-updated mix.
     void setCrossfader(float position, int curve);
 
+    /// Play backwards (true) or forwards (false). While playing, the speed
+    /// glides through zero rather than flipping instantly (no click, and it
+    /// sounds like a record changing direction). Reaching the start of the
+    /// track stops the deck and turns reverse off. Cancels a running
+    /// brake / backspin.
+    void setReverse(int deckIndex, bool reversed);
+
+    /// Turntable-style stop: speed (and pitch) ramps down to zero over
+    /// [seconds], the sound fading as it slows, then the deck pauses. Does
+    /// nothing on a deck that is not playing.
+    void brake(int deckIndex, float seconds);
+
+    /// Rewinds fast, decelerating to a stop over [seconds], then spins back
+    /// up to normal speed and plays on forward. Does nothing on a deck that
+    /// is not playing.
+    void backspin(int deckIndex, float seconds);
+
+    /// Synthesizes the pad sounds (once - later calls do nothing). Takes
+    /// tens of milliseconds: call it from a background thread, before the
+    /// first pad is triggered. Pads are silent until it has run.
+    void prepareSfxPads();
+
+    /// Plays pad [padIndex] on top of the decks. Pads are mixed in AFTER the
+    /// decks, so the crossfader and the deck volumes never touch them.
+    /// Triggering a pad that is already sounding fades the old one out while
+    /// a fresh one starts. Ignored when all voices are busy.
+    void triggerSfxPad(int padIndex);
+
+    /// Fades out every pad that is sounding.
+    void stopSfx();
+
+    /// Pad volume 0..1, smoothed like the deck volumes.
+    void setSfxGain(float gain);
+
     /// Per deck, writes kStateValuesPerDeck doubles into [out]:
     ///   [0] position in seconds, [1] duration in seconds,
-    ///   [2] 1.0 if playing (the requested state), else 0.0.
+    ///   [2] 1.0 if playing (the requested state), else 0.0,
+    ///   [3] 1.0 if the deck is set to play in reverse, else 0.0.
     /// [out] must hold kDeckCount * kStateValuesPerDeck doubles.
     void getDeckStates(double *out);
+
+    /// Tempo analysis of the track loaded on [deckIndex], computed once
+    /// when it loaded. Writes kAnalysisValuesPerDeck doubles into [out]:
+    ///   [0] BPM (0 = no reliable tempo), [1] confidence 0..1,
+    ///   [2] first beat in seconds from the start of the track.
+    /// All zeros for an empty deck or a bad index.
+    void getTrackAnalysis(int deckIndex, double *out);
 
     /// Empties both decks (playback state only - volumes, speeds and the
     /// crossfader are kept).
@@ -114,12 +188,37 @@ private:
         // Pending seek target in frames, or < 0 for none (see seek()).
         double seekTarget = -1.0;
 
+        // Tempo analysis of the loaded track (see bpm_detector.h).
+        BpmResult analysis;
+
+        // Reverse playback, and the brake / backspin speed effects.
+        bool reverse = false;
+        enum class Glide { None, Brake, Backspin };
+        Glide glide = Glide::None;
+        float slew = kSlewNormal;        // max speed change per second
+        float glideSlew = 0.0f;          // slew used while braking / decelerating
+        bool backspinDecelerating = false;
+
         size_t totalFrames() const { return buffer.size() / kChannelCount; }
         float targetGain() const { return channelGain * crossfaderGain; }
+        float signedTargetRate() const { return reverse ? -targetRate : targetRate; }
     };
 
     std::mutex mMutex;
     std::array<Deck, kDeckCount> mDecks;
+
+    // Sound-effect pads: synthesized buffers plus a pool of playing voices.
+    struct SfxVoice {
+        int pad = -1;  // -1 = free
+        size_t position = 0;
+        bool fading = false;
+        int fadeLeft = 0;
+    };
+    std::array<std::vector<float>, kSfxPadCount> mPads;
+    bool mPadsReady = false;
+    std::array<SfxVoice, kMaxSfxVoices> mVoices;
+    float mSfxGain = kDefaultSfxGain;
+    float mAppliedSfxGain = kDefaultSfxGain;
 
     static std::vector<float> resampleToEngineRate(
             const float *src, size_t sampleCount, int32_t srcChannels,

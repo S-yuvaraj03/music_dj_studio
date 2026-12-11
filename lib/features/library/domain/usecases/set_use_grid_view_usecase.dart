@@ -3,7 +3,7 @@ import '../../../../core/usecase/usecase.dart';
 import '../repositories/library_browse_repository.dart';
 
 class SetUseGridViewParams {
-  const SetUseGridViewParams(this.useGrid);
+  const SetUseGridViewParams({required this.useGrid});
 
   final bool useGrid;
 }
@@ -15,5 +15,5 @@ class SetUseGridViewUseCase implements UseCase<void, SetUseGridViewParams> {
 
   @override
   Future<Result<void>> call(SetUseGridViewParams params) =>
-      _repository.setUseGridView(params.useGrid);
+      _repository.setUseGridView(useGrid: params.useGrid);
 }

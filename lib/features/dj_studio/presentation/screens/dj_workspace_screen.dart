@@ -12,6 +12,7 @@ import '../bloc/dj_studio_event.dart';
 import '../bloc/dj_studio_state.dart';
 import '../widgets/crossfader_panel.dart';
 import '../widgets/deck_panel.dart';
+import '../widgets/sfx_panel.dart';
 
 /// The full-screen DJ workspace: two decks and a crossfader, landscape
 /// only. It is a route of its own (outside the bottom-nav shell) so the
@@ -82,7 +83,21 @@ class _WorkspaceView extends StatelessWidget {
                   children: <Widget>[
                     Expanded(flex: 4, child: DeckPanel(deck: DeckId.a)),
                     SizedBox(width: AppConstants.spacingSm),
-                    Expanded(flex: 3, child: Center(child: CrossfaderPanel())),
+                    Expanded(
+                      flex: 3,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              CrossfaderPanel(),
+                              SizedBox(height: AppConstants.spacingSm),
+                              SfxPanel(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                     SizedBox(width: AppConstants.spacingSm),
                     Expanded(flex: 4, child: DeckPanel(deck: DeckId.b)),
                   ],

@@ -9,4 +9,9 @@ abstract final class DjLimits {
   /// Speed slider steps of 0.5% each - and 1.0 lands exactly on a step, so
   /// "normal speed" is actually hittable.
   static const int rateSliderDivisions = 200;
+
+  /// How long BRAKE takes to stop a deck, and how long BACKSPIN takes to
+  /// wind down.
+  static const Duration brakeDuration = Duration(milliseconds: 1200);
+  static const Duration backspinDuration = Duration(milliseconds: 1000);
 }

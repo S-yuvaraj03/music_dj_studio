@@ -7,6 +7,7 @@ class DjDeckState extends Equatable {
     required this.position,
     required this.duration,
     required this.isPlaying,
+    this.isReversed = false,
   });
 
   /// 0 = Deck A, 1 = Deck B.
@@ -19,9 +20,13 @@ class DjDeckState extends Equatable {
   final Duration duration;
 
   /// The REQUESTED transport state: false while paused, and false again
-  /// once the track has played to its end.
+  /// once the track has played to its end (or a brake has stopped it).
   final bool isPlaying;
 
+  /// True while the deck is set to play backwards.
+  final bool isReversed;
+
   @override
-  List<Object?> get props => <Object?>[deckIndex, position, duration, isPlaying];
+  List<Object?> get props =>
+      <Object?>[deckIndex, position, duration, isPlaying, isReversed];
 }

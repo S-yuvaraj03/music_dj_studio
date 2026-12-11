@@ -11,7 +11,7 @@ final class EqualizerInitializeRequested extends EqualizerEvent {
 }
 
 final class EqualizerToggled extends EqualizerEvent {
-  const EqualizerToggled(this.enabled);
+  const EqualizerToggled({required this.enabled});
   final bool enabled;
   @override
   List<Object?> get props => <Object?>[enabled];

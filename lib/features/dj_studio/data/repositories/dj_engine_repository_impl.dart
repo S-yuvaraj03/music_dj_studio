@@ -6,6 +6,8 @@ import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/sfx_pad.dart';
+import '../../domain/entities/track_analysis.dart';
 import '../../domain/repositories/dj_engine_repository.dart';
 import '../datasources/native_dj_engine_datasource.dart';
 
@@ -18,17 +20,29 @@ class DjEngineRepositoryImpl implements DjEngineRepository {
   Stream<List<DjDeckState>> get deckStates => _native.deckStates();
 
   @override
-  Future<Result<void>> loadTrack(DeckId deck, Track track) async {
-    bool started = false;
+  Future<Result<TrackAnalysis>> loadTrack(DeckId deck, Track track) async {
+    NativeLoadResult? loaded;
     final Result<void> result = await _guarded(() async {
-      started = await _native.loadTrack(deck.index, track.filePath);
+      loaded = await _native.loadTrack(deck.index, track.filePath);
     });
-    if (result.isError) return result;
-    return started
-        ? const Success<void>(null)
-        : const Error<void>(
-            NativeChannelFailure('The audio engine could not play this track.'),
-          );
+    if (result case Error<void>(:final failure)) {
+      return Error<TrackAnalysis>(failure);
+    }
+    final NativeLoadResult? reply = loaded;
+    if (reply == null || !reply.started) {
+      return const Error<TrackAnalysis>(
+        NativeChannelFailure('The audio engine could not play this track.'),
+      );
+    }
+    return Success<TrackAnalysis>(
+      TrackAnalysis(
+        bpm: reply.bpm,
+        confidence: reply.bpmConfidence,
+        firstBeat: Duration(
+          milliseconds: (reply.firstBeatSeconds * 1000).round(),
+        ),
+      ),
+    );
   }
 
   @override
@@ -50,6 +64,32 @@ class DjEngineRepositoryImpl implements DjEngineRepository {
   @override
   Future<Result<void>> setRate(DeckId deck, double rate) =>
       _guarded(() => _native.setRate(deck.index, rate));
+
+  @override
+  Future<Result<void>> setReverse(DeckId deck, bool reversed) =>
+      _guarded(() => _native.setReverse(deck.index, reversed));
+
+  @override
+  Future<Result<void>> brake(DeckId deck, Duration duration) =>
+      _guarded(() => _native.brake(deck.index, duration));
+
+  @override
+  Future<Result<void>> backspin(DeckId deck, Duration duration) =>
+      _guarded(() => _native.backspin(deck.index, duration));
+
+  @override
+  Future<Result<void>> prepareSfx() => _guarded(_native.prepareSfx);
+
+  @override
+  Future<Result<void>> triggerSfxPad(SfxPad pad) =>
+      _guarded(() => _native.triggerSfxPad(pad.index));
+
+  @override
+  Future<Result<void>> stopSfx() => _guarded(_native.stopSfx);
+
+  @override
+  Future<Result<void>> setSfxVolume(double volume) =>
+      _guarded(() => _native.setSfxGain(volume));
 
   @override
   Future<Result<void>> setCrossfader(double position, CrossfaderCurve curve) =>

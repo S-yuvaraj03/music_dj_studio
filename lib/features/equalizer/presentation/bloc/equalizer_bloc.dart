@@ -90,7 +90,7 @@ class EqualizerBloc extends Bloc<EqualizerEvent, EqualizerState> {
   }
 
   Future<void> _onToggled(EqualizerToggled event, Emitter<EqualizerState> emit) async {
-    await _setEnabled(SetEqualizerEnabledParams(event.enabled));
+    await _setEnabled(SetEqualizerEnabledParams(enabled: event.enabled));
     emit(state.copyWith(isEnabled: event.enabled));
   }
 

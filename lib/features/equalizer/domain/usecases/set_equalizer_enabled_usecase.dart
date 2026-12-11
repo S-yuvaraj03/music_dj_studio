@@ -3,7 +3,7 @@ import '../../../../core/usecase/usecase.dart';
 import '../repositories/equalizer_repository.dart';
 
 class SetEqualizerEnabledParams {
-  const SetEqualizerEnabledParams(this.enabled);
+  const SetEqualizerEnabledParams({required this.enabled});
   final bool enabled;
 }
 
@@ -15,5 +15,5 @@ class SetEqualizerEnabledUseCase
 
   @override
   Future<Result<void>> call(SetEqualizerEnabledParams params) =>
-      _repository.setEnabled(params.enabled);
+      _repository.setEnabled(enabled: params.enabled);
 }

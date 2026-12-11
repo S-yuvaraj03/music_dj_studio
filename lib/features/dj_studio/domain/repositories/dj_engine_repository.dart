@@ -3,6 +3,8 @@ import '../../../library/domain/entities/track.dart';
 import '../entities/crossfader_curve.dart';
 import '../entities/deck_id.dart';
 import '../entities/dj_deck_state.dart';
+import '../entities/sfx_pad.dart';
+import '../entities/track_analysis.dart';
 
 /// Everything the DJ workspace asks of the native audio engine. The
 /// implementation wraps the Oboe/C++ engine behind Method Channels.
@@ -11,8 +13,9 @@ abstract interface class DjEngineRepository {
   /// engine (about 10x a second, and only when something changed).
   Stream<List<DjDeckState>> get deckStates;
 
-  /// Decodes [track] and starts playing it on [deck].
-  Future<Result<void>> loadTrack(DeckId deck, Track track);
+  /// Decodes [track] and starts playing it on [deck]; returns its tempo
+  /// analysis.
+  Future<Result<TrackAnalysis>> loadTrack(DeckId deck, Track track);
 
   Future<Result<void>> play(DeckId deck);
   Future<Result<void>> pause(DeckId deck);
@@ -25,6 +28,29 @@ abstract interface class DjEngineRepository {
 
   /// Playback rate, 1.0 = normal. Speed and pitch move together.
   Future<Result<void>> setRate(DeckId deck, double rate);
+
+  /// Plays [deck] backwards (true) or forwards (false). While playing, the
+  /// speed glides through zero instead of flipping.
+  Future<Result<void>> setReverse(DeckId deck, bool reversed);
+
+  /// Turntable-style stop over [duration], then the deck pauses.
+  Future<Result<void>> brake(DeckId deck, Duration duration);
+
+  /// Fast rewind winding down over [duration], then normal play resumes.
+  Future<Result<void>> backspin(DeckId deck, Duration duration);
+
+  /// Opens the audio output and synthesizes the sound-effect pads. Call once
+  /// when the workspace opens; pads are silent until it succeeds.
+  Future<Result<void>> prepareSfx();
+
+  /// Plays [pad] on top of the music (not affected by the crossfader).
+  Future<Result<void>> triggerSfxPad(SfxPad pad);
+
+  /// Fades out every sound effect that is playing.
+  Future<Result<void>> stopSfx();
+
+  /// Pad volume, 0.0 to 1.0.
+  Future<Result<void>> setSfxVolume(double volume);
 
   /// [position]: 0.0 = all Deck A, 1.0 = all Deck B.
   Future<Result<void>> setCrossfader(double position, CrossfaderCurve curve);

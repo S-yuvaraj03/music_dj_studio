@@ -66,7 +66,7 @@ class LibraryBrowseLocalDataSource {
     return prefs.getBool(useGridViewPrefKey) ?? true;
   }
 
-  Future<void> setUseGridView(bool useGrid) async {
+  Future<void> setUseGridView({required bool useGrid}) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(useGridViewPrefKey, useGrid);
   }

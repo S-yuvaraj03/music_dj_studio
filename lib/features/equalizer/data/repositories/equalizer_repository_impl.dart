@@ -46,8 +46,8 @@ class EqualizerRepositoryImpl implements EqualizerRepository {
   }
 
   @override
-  Future<Result<void>> setEnabled(bool enabled) =>
-      _guarded(() => _native.setEnabled(enabled));
+  Future<Result<void>> setEnabled({required bool enabled}) =>
+      _guarded(() => _native.setEnabled(enabled: enabled));
 
   @override
   Future<Result<List<int>>> getCurrentBandLevels() async {

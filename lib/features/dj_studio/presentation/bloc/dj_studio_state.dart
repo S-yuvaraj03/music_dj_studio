@@ -5,6 +5,7 @@ import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/track_analysis.dart';
 
 /// Everything the screen shows about ONE deck.
 class DjDeckViewState extends Equatable {
@@ -14,6 +15,8 @@ class DjDeckViewState extends Equatable {
     this.channelGain = 1.0,
     this.rate = 1.0,
     this.isLoading = false,
+    this.analysis,
+    this.bpmOctave = 0,
   });
 
   final Track? track;
@@ -25,10 +28,32 @@ class DjDeckViewState extends Equatable {
   final double rate;
   final bool isLoading;
 
+  /// What the engine worked out about the loaded track (tempo).
+  final TrackAnalysis? analysis;
+
+  /// The user's x2 / /2 correction of the detected tempo: -1, 0 or +1
+  /// octaves. Octave errors are inherent to tempo detection.
+  final int bpmOctave;
+
   bool get hasTrack => track != null;
   Duration get position => engine?.position ?? Duration.zero;
   Duration get duration => engine?.duration ?? Duration.zero;
   bool get isPlaying => engine?.isPlaying ?? false;
+  bool get isReversed => engine?.isReversed ?? false;
+
+  /// Track tempo after the user's octave correction; null when unknown.
+  double? get bpm {
+    final TrackAnalysis? a = analysis;
+    if (a == null || !a.hasTempo) return null;
+    final double octaveFactor = bpmOctave > 0 ? 2.0 : (bpmOctave < 0 ? 0.5 : 1.0);
+    return a.bpm * octaveFactor;
+  }
+
+  /// Tempo at the deck's current speed setting; null when unknown.
+  double? get playingBpm {
+    final double? base = bpm;
+    return base == null ? null : base * rate;
+  }
 
   DjDeckViewState copyWith({
     Track? track,
@@ -36,6 +61,8 @@ class DjDeckViewState extends Equatable {
     double? channelGain,
     double? rate,
     bool? isLoading,
+    TrackAnalysis? analysis,
+    int? bpmOctave,
   }) {
     return DjDeckViewState(
       track: track ?? this.track,
@@ -43,12 +70,14 @@ class DjDeckViewState extends Equatable {
       channelGain: channelGain ?? this.channelGain,
       rate: rate ?? this.rate,
       isLoading: isLoading ?? this.isLoading,
+      analysis: analysis ?? this.analysis,
+      bpmOctave: bpmOctave ?? this.bpmOctave,
     );
   }
 
   @override
   List<Object?> get props =>
-      <Object?>[track, engine, channelGain, rate, isLoading];
+      <Object?>[track, engine, channelGain, rate, isLoading, analysis, bpmOctave];
 }
 
 class DjStudioState extends Equatable {
@@ -59,6 +88,8 @@ class DjStudioState extends Equatable {
     this.curve = CrossfaderCurve.linear,
     this.availableTracks = const <Track>[],
     this.isEngineAvailable = true,
+    this.sfxVolume = 0.8,
+    this.isSfxReady = false,
     this.failure,
   });
 
@@ -74,6 +105,12 @@ class DjStudioState extends Equatable {
 
   /// False on platforms where the native DJ engine does not exist (yet).
   final bool isEngineAvailable;
+
+  /// Sound-effect pad volume, 0..1.
+  final double sfxVolume;
+
+  /// True once the pad sounds exist and the audio output is open.
+  final bool isSfxReady;
 
   /// The latest failure not yet shown to the user.
   final Failure? failure;
@@ -95,6 +132,8 @@ class DjStudioState extends Equatable {
     CrossfaderCurve? curve,
     List<Track>? availableTracks,
     bool? isEngineAvailable,
+    double? sfxVolume,
+    bool? isSfxReady,
     Failure? failure,
     bool clearFailure = false,
   }) {
@@ -105,6 +144,8 @@ class DjStudioState extends Equatable {
       curve: curve ?? this.curve,
       availableTracks: availableTracks ?? this.availableTracks,
       isEngineAvailable: isEngineAvailable ?? this.isEngineAvailable,
+      sfxVolume: sfxVolume ?? this.sfxVolume,
+      isSfxReady: isSfxReady ?? this.isSfxReady,
       failure: clearFailure ? null : (failure ?? this.failure),
     );
   }
@@ -117,6 +158,8 @@ class DjStudioState extends Equatable {
         curve,
         availableTracks,
         isEngineAvailable,
+        sfxVolume,
+        isSfxReady,
         failure,
       ];
 }

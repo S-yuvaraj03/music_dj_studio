@@ -55,6 +55,12 @@ bool DjMixerCore::loadTrack(int deckIndex, const float *pcmData,
     std::vector<float> resampled = resampleToEngineRate(
             pcmData, sampleCount, channelCount, sourceSampleRate);
 
+    // Tempo analysis - also outside the lock, for the same reason. Costs
+    // roughly 20 ms per 40 s of audio, so the caller should be a
+    // background thread (it is: see MainActivity.kt).
+    const BpmResult analysis = detectBpm(
+            resampled.data(), resampled.size() / kChannelCount, kSampleRate);
+
     std::lock_guard<std::mutex> lock(mMutex);
     Deck &deck = mDecks[deckIndex];
     deck.buffer = std::move(resampled);
@@ -66,6 +72,11 @@ bool DjMixerCore::loadTrack(int deckIndex, const float *pcmData,
     deck.appliedRate = deck.targetRate;
     deck.appliedTransport = 1.0f;
     deck.seekTarget = -1.0;
+    deck.analysis = analysis;
+    deck.reverse = false;
+    deck.glide = Deck::Glide::None;
+    deck.backspinDecelerating = false;
+    deck.slew = kSlewNormal;
 
     DJ_LOGI("Deck %d loaded: %zu frames @ engine rate %d Hz (source was %d Hz, %d ch)",
             deckIndex, deck.totalFrames(), kSampleRate, sourceSampleRate,
@@ -78,10 +89,25 @@ void DjMixerCore::play(int deckIndex) {
     std::lock_guard<std::mutex> lock(mMutex);
     Deck &deck = mDecks[deckIndex];
     const size_t total = deck.totalFrames();
-    // Pressing play on a deck that already reached its end restarts it.
-    if (total > 1 && deck.seekTarget < 0.0 &&
-        static_cast<size_t>(deck.readPosition) + 1 >= total) {
-        deck.readPosition = 0.0;
+    if (total > 1 && deck.seekTarget < 0.0) {
+        const bool atEnd = static_cast<size_t>(deck.readPosition) + 1 >= total;
+        if (deck.reverse) {
+            if (atEnd) {
+                deck.readPosition = static_cast<double>(total - 2);  // reverse FROM the end
+            } else if (deck.readPosition < 1.0) {
+                deck.reverse = false;  // at the very start: nowhere to reverse to
+            }
+        } else if (atEnd) {
+            deck.readPosition = 0.0;  // play after the end restarts the track
+        }
+    }
+    if (!deck.isPlaying && deck.appliedTransport <= 0.0f) {
+        // Starting from silence: start at the deck's actual speed and
+        // direction, with no leftover glide from before it stopped.
+        deck.glide = Deck::Glide::None;
+        deck.backspinDecelerating = false;
+        deck.slew = kSlewNormal;
+        deck.appliedRate = deck.signedTargetRate();
     }
     deck.isPlaying = true;
 }
@@ -162,6 +188,107 @@ void DjMixerCore::setCrossfader(float position, int curve) {
     mDecks[1].crossfaderGain = gainB;
 }
 
+void DjMixerCore::setReverse(int deckIndex, bool reversed) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    Deck &deck = mDecks[deckIndex];
+    const bool changes = deck.reverse != reversed || deck.glide != Deck::Glide::None;
+    // The user's intent wins over a running brake / backspin.
+    deck.glide = Deck::Glide::None;
+    deck.backspinDecelerating = false;
+    deck.reverse = reversed;
+    if (!deck.isPlaying) {
+        // A paused deck adopts the new direction at once: when it plays it
+        // must already be going that way, not glide in from the old one
+        // (at the start or end of a track it would run out of road first).
+        deck.appliedRate = deck.signedTargetRate();
+        deck.slew = kSlewNormal;
+    } else if (changes) {
+        // A playing deck glides through zero, like a record changing direction.
+        deck.slew = kSlewReverse;
+    }
+}
+
+void DjMixerCore::brake(int deckIndex, float seconds) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (!std::isfinite(seconds)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    Deck &deck = mDecks[deckIndex];
+    if (!deck.isPlaying || deck.buffer.empty()) return;
+    if (deck.glide == Deck::Glide::Brake) return;  // already braking
+
+    const float duration = std::clamp(seconds, kMinGlideSeconds, kMaxGlideSeconds);
+    deck.glide = Deck::Glide::Brake;
+    deck.backspinDecelerating = false;
+    // Linear slowdown from the current speed to a stop in [duration].
+    deck.glideSlew = std::max(std::fabs(deck.appliedRate), 0.25f) / duration;
+}
+
+void DjMixerCore::backspin(int deckIndex, float seconds) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (!std::isfinite(seconds)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    Deck &deck = mDecks[deckIndex];
+    if (!deck.isPlaying || deck.buffer.empty()) return;
+
+    const float duration = std::clamp(seconds, kMinGlideSeconds, kMaxGlideSeconds);
+    deck.glide = Deck::Glide::Backspin;
+    deck.backspinDecelerating = false;
+    deck.glideSlew = kBackspinPeakRate / duration;
+}
+
+void DjMixerCore::prepareSfxPads() {
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        if (mPadsReady) return;
+    }
+    // Synthesize OUTSIDE the lock: it is the slow part.
+    std::array<std::vector<float>, kSfxPadCount> pads;
+    for (int p = 0; p < kSfxPadCount; ++p) pads[p] = sfx::synthesizePad(p, kSampleRate);
+
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (mPadsReady) return;  // another thread finished first
+    mPads = std::move(pads);
+    mPadsReady = true;
+}
+
+void DjMixerCore::triggerSfxPad(int padIndex) {
+    if (padIndex < 0 || padIndex >= kSfxPadCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (!mPadsReady) return;
+
+    // Retrigger: the old sound fades out while the new one starts.
+    for (auto &voice : mVoices) {
+        if (voice.pad == padIndex && !voice.fading) {
+            voice.fading = true;
+            voice.fadeLeft = kSfxFadeFrames;
+        }
+    }
+    for (auto &voice : mVoices) {
+        if (voice.pad < 0) {
+            voice = SfxVoice{padIndex, 0, false, 0};
+            return;
+        }
+    }
+    // Every voice is busy: drop this trigger rather than cut something off.
+}
+
+void DjMixerCore::stopSfx() {
+    std::lock_guard<std::mutex> lock(mMutex);
+    for (auto &voice : mVoices) {
+        if (voice.pad >= 0 && !voice.fading) {
+            voice.fading = true;
+            voice.fadeLeft = kSfxFadeFrames;
+        }
+    }
+}
+
+void DjMixerCore::setSfxGain(float gain) {
+    if (!std::isfinite(gain)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mSfxGain = std::clamp(gain, 0.0f, 1.0f);
+}
+
 void DjMixerCore::getDeckStates(double *out) {
     std::lock_guard<std::mutex> lock(mMutex);
     for (int d = 0; d < kDeckCount; ++d) {
@@ -174,17 +301,34 @@ void DjMixerCore::getDeckStates(double *out) {
         out[d * kStateValuesPerDeck + 1] =
                 static_cast<double>(deck.totalFrames()) / kSampleRate;
         out[d * kStateValuesPerDeck + 2] = deck.isPlaying ? 1.0 : 0.0;
+        out[d * kStateValuesPerDeck + 3] = deck.reverse ? 1.0 : 0.0;
     }
+}
+
+void DjMixerCore::getTrackAnalysis(int deckIndex, double *out) {
+    for (int i = 0; i < kAnalysisValuesPerDeck; ++i) out[i] = 0.0;
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    const BpmResult &a = mDecks[deckIndex].analysis;
+    out[0] = a.bpm;
+    out[1] = a.confidence;
+    out[2] = a.firstBeatSeconds;
 }
 
 void DjMixerCore::stopAll() {
     std::lock_guard<std::mutex> lock(mMutex);
+    for (auto &voice : mVoices) voice = SfxVoice();
     for (auto &deck : mDecks) {
         deck.isPlaying = false;
         deck.buffer.clear();
         deck.readPosition = 0.0;
         deck.appliedTransport = 0.0f;
         deck.seekTarget = -1.0;
+        deck.analysis = BpmResult();
+        deck.reverse = false;
+        deck.glide = Deck::Glide::None;
+        deck.backspinDecelerating = false;
+        deck.slew = kSlewNormal;
     }
 }
 
@@ -194,9 +338,11 @@ void DjMixerCore::render(float *out, int32_t numFrames) {
 
     std::lock_guard<std::mutex> lock(mMutex);
 
+    const auto blockFrames = static_cast<float>(numFrames);
+    const float blockSeconds = blockFrames / static_cast<float>(kSampleRate);
+
     for (auto &deck : mDecks) {
         const float targetGain = deck.targetGain();
-        const float targetRate = deck.targetRate;
         const bool seekPending = deck.seekTarget >= 0.0;
 
         // Transport gain: 1 while playing, 0 while paused or while a seek
@@ -208,9 +354,13 @@ void DjMixerCore::render(float *out, int32_t numFrames) {
         if (deck.appliedTransport <= 0.0f && targetTransport <= 0.0f) {
             // Fully silent: nothing to render. Keep tracking the targets
             // so resuming starts at the right level and speed, and land a
-            // pending seek now - the safe moment, we are silent.
+            // pending seek now - the safe moment, we are silent. A paused
+            // deck also forgets a brake / backspin that was in progress.
             deck.appliedGain = targetGain;
-            deck.appliedRate = targetRate;
+            deck.glide = Deck::Glide::None;
+            deck.backspinDecelerating = false;
+            deck.slew = kSlewNormal;
+            deck.appliedRate = deck.signedTargetRate();
             if (seekPending) {
                 deck.readPosition = deck.seekTarget;
                 deck.seekTarget = -1.0;
@@ -221,20 +371,57 @@ void DjMixerCore::render(float *out, int32_t numFrames) {
         const size_t total = deck.totalFrames();
         double pos = deck.readPosition;
 
+        // Where is the speed heading this block, and how fast may it get
+        // there? While the deck is fading out (pausing, or waiting for a
+        // seek) the speed is frozen, so a fade never changes pitch.
+        float desiredRate = deck.appliedRate;
+        float slew = kSlewNormal;
+        if (deck.isPlaying && !seekPending) {
+            switch (deck.glide) {
+                case Deck::Glide::Brake:
+                    desiredRate = 0.0f;
+                    slew = deck.glideSlew;
+                    break;
+                case Deck::Glide::Backspin:
+                    if (deck.backspinDecelerating) {
+                        desiredRate = 0.0f;
+                        slew = deck.glideSlew;
+                    } else {
+                        desiredRate = -kBackspinPeakRate;
+                        slew = kBackspinAttackSlew;
+                    }
+                    break;
+                case Deck::Glide::None:
+                default:
+                    desiredRate = deck.signedTargetRate();
+                    slew = deck.slew;
+                    break;
+            }
+        }
+        const float maxStep = slew * blockSeconds;
+        const float blockEndRate =
+                deck.appliedRate +
+                std::clamp(desiredRate - deck.appliedRate, -maxStep, maxStep);
+
         // Per-block linear ramps for gain, rate and transport: each goes
         // from last block's value to this block's target, so slider
         // drags, speed changes, pause and seek are all continuous curves
         // instead of per-block steps (audible as zipper noise or clicks).
-        const auto blockFrames = static_cast<float>(numFrames);
         const float gainStep = (targetGain - deck.appliedGain) / blockFrames;
-        const float rateStep = (targetRate - deck.appliedRate) / blockFrames;
+        const float rateStep = (blockEndRate - deck.appliedRate) / blockFrames;
         const float transportStep =
                 (targetTransport - deck.appliedTransport) / blockFrames;
         float gain = deck.appliedGain;
         float rate = deck.appliedRate;
         float transport = deck.appliedTransport;
 
+        bool hitStart = false;
         for (int32_t f = 0; f < numFrames; ++f) {
+            if (pos < 0.0) {  // reversed past the start of the track
+                pos = 0.0;
+                hitStart = true;
+                break;
+            }
             const auto idx = static_cast<size_t>(pos);
             // Interpolation needs frame idx+1; at or past the last frame
             // the track is over.
@@ -253,16 +440,62 @@ void DjMixerCore::render(float *out, int32_t numFrames) {
                     deck.buffer[i0] + (deck.buffer[i1] - deck.buffer[i0]) * frac;
             const float right =
                     deck.buffer[i0 + 1] + (deck.buffer[i1 + 1] - deck.buffer[i0 + 1]) * frac;
-            const float level = gain * transport;
+            const float speedGain = std::min(1.0f, std::fabs(rate) * kSpeedGainSlope);
+            const float level = gain * transport * speedGain;
             out[f * kChannelCount] += left * level;
             out[f * kChannelCount + 1] += right * level;
 
             pos += rate;
         }
+        if (pos < 0.0) {
+            pos = 0.0;
+            hitStart = true;
+        }
         deck.appliedGain = targetGain;
-        deck.appliedRate = targetRate;
+        deck.appliedRate = blockEndRate;
         deck.appliedTransport = targetTransport;
         deck.readPosition = pos;
+
+        if (hitStart) {
+            // Reversed all the way to the start: stop there, silently
+            // (no fade-out block that would replay the first milliseconds
+            // forwards), and turn reverse off.
+            deck.isPlaying = false;
+            deck.reverse = false;
+            deck.glide = Deck::Glide::None;
+            deck.backspinDecelerating = false;
+            deck.slew = kSlewNormal;
+            deck.appliedRate = deck.targetRate;
+            deck.appliedTransport = 0.0f;
+            DJ_LOGI("Deck reached the start of the track while reversed");
+            continue;
+        }
+
+        // Brake / backspin bookkeeping.
+        if (deck.glide == Deck::Glide::Brake) {
+            if (std::fabs(blockEndRate) < kGlideDoneRate) {
+                // Stopped: pause here. The speed is left near zero - the
+                // fade-out block that follows holds it there.
+                deck.glide = Deck::Glide::None;
+                deck.slew = kSlewNormal;
+                deck.isPlaying = false;
+            }
+        } else if (deck.glide == Deck::Glide::Backspin) {
+            if (!deck.backspinDecelerating) {
+                if (blockEndRate <= -kBackspinPeakRate + 0.01f) {
+                    deck.backspinDecelerating = true;
+                }
+            } else if (std::fabs(blockEndRate) < kGlideDoneRate) {
+                // Wound down to a stop: spin back up to normal, forwards.
+                deck.glide = Deck::Glide::None;
+                deck.backspinDecelerating = false;
+                deck.reverse = false;
+                deck.slew = kSlewReverse;
+            }
+        } else if (deck.slew != kSlewNormal &&
+                   std::fabs(blockEndRate - desiredRate) < 0.01f) {
+            deck.slew = kSlewNormal;  // glide finished
+        }
 
         if (seekPending) {
             // This block faded the deck to silence (its target transport
@@ -273,6 +506,39 @@ void DjMixerCore::render(float *out, int32_t numFrames) {
             deck.isPlaying = false;
             DJ_LOGI("Deck finished playback");
         }
+    }
+
+    // Sound-effect pads: mixed in AFTER the decks, so the crossfader and
+    // the deck volumes never touch them.
+    {
+        const float sfxStep = (mSfxGain - mAppliedSfxGain) / blockFrames;
+        for (auto &voice : mVoices) {
+            if (voice.pad < 0) continue;
+            const std::vector<float> &buf = mPads[static_cast<size_t>(voice.pad)];
+            const size_t padFrames = buf.size() / kChannelCount;
+            float gain = mAppliedSfxGain;
+            for (int32_t f = 0; f < numFrames; ++f) {
+                if (voice.position >= padFrames) {  // played to its end
+                    voice = SfxVoice();
+                    break;
+                }
+                float fade = 1.0f;
+                if (voice.fading) {
+                    if (voice.fadeLeft <= 0) {  // fade-out finished
+                        voice = SfxVoice();
+                        break;
+                    }
+                    fade = static_cast<float>(voice.fadeLeft) / static_cast<float>(kSfxFadeFrames);
+                    --voice.fadeLeft;
+                }
+                gain += sfxStep;
+                const size_t i0 = voice.position * kChannelCount;
+                out[f * kChannelCount] += buf[i0] * gain * fade;
+                out[f * kChannelCount + 1] += buf[i0 + 1] * gain * fade;
+                ++voice.position;
+            }
+        }
+        mAppliedSfxGain = mSfxGain;
     }
 
     // Safety clamp - prevents harsh digital clipping if both decks are

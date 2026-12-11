@@ -168,8 +168,8 @@ class LibraryBrowseRepositoryImpl implements LibraryBrowseRepository {
   }
 
   @override
-  Future<Result<void>> setUseGridView(bool useGrid) async {
-    await _browseLocal.setUseGridView(useGrid);
+  Future<Result<void>> setUseGridView({required bool useGrid}) async {
+    await _browseLocal.setUseGridView(useGrid: useGrid);
     return const Success<void>(null);
   }
 }
@@ -207,9 +207,8 @@ List<Album> _groupAlbumsInIsolate(_AlbumGroupingInput input) {
       displayOrder: override?.displayOrder ?? 0,
       albumArtUri: first.albumArtUri,
     );
-  }).toList();
-
-  albums.sort((Album a, Album b) => a.displayOrder.compareTo(b.displayOrder));
+  }).toList()
+    ..sort((Album a, Album b) => a.displayOrder.compareTo(b.displayOrder));
   return albums;
 }
 
@@ -514,9 +513,7 @@ List<Artist> _groupArtistsInIsolate(List<TrackHiveModel> tracks) {
       trackCount: mergedTracks.length,
       albumCount: albumIds.length,
     );
-  }).toList();
-
-  artists.sort((Artist a, Artist b) => a.name.compareTo(b.name));
+  }).toList()..sort((Artist a, Artist b) => a.name.compareTo(b.name));
   return artists;
 }
 

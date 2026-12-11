@@ -3,7 +3,7 @@ import '../../../../core/usecase/usecase.dart';
 import '../repositories/player_repository.dart';
 
 class SetShuffleEnabledParams {
-  const SetShuffleEnabledParams(this.enabled);
+  const SetShuffleEnabledParams({required this.enabled});
 
   final bool enabled;
 }
@@ -16,5 +16,5 @@ class SetShuffleEnabledUseCase
 
   @override
   Future<Result<void>> call(SetShuffleEnabledParams params) =>
-      _repository.setShuffleEnabled(params.enabled);
+      _repository.setShuffleEnabled(enabled: params.enabled);
 }

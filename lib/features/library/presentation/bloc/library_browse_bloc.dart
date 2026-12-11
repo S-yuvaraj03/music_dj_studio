@@ -106,7 +106,7 @@ class LibraryBrowseBloc extends Bloc<LibraryBrowseEvent, LibraryBrowseState> {
     Emitter<LibraryBrowseState> emit,
   ) async {
     final bool newValue = !state.useGridView;
-    await _setUseGridView(SetUseGridViewParams(newValue));
+    await _setUseGridView(SetUseGridViewParams(useGrid: newValue));
     emit(state.copyWith(useGridView: newValue));
   }
 

@@ -73,6 +73,12 @@ bool DjMixerCore::loadTrack(int deckIndex, const float *pcmData,
     deck.appliedTransport = 1.0f;
     deck.seekTarget = -1.0;
     deck.analysis = analysis;
+    deck.loopActive = false;
+    // A new track starts with the EQ / filter chain out of the path; the
+    // knob settings themselves are kept.
+    deck.fx.engaged = false;
+    deck.fx.wet = 0.0f;
+    deck.fx.filterWasOn = false;
     deck.reverse = false;
     deck.glide = Deck::Glide::None;
     deck.backspinDecelerating = false;
@@ -130,6 +136,11 @@ void DjMixerCore::seek(int deckIndex, double positionSeconds) {
     // seek to the very end shouldn't instantly flag the track finished.
     const auto maxFrame = static_cast<double>(total - 2);
     const double target = std::clamp(positionSeconds * kSampleRate, 0.0, maxFrame);
+
+    // Seeking out of the loop leaves it (like on a CDJ).
+    if (deck.loopActive && (target < deck.loopStart || target >= deck.loopEnd)) {
+        deck.loopActive = false;
+    }
 
     if (!deck.isPlaying && deck.appliedTransport <= 0.0f) {
         // Already silent: jump right now.
@@ -289,6 +300,53 @@ void DjMixerCore::setSfxGain(float gain) {
     mSfxGain = std::clamp(gain, 0.0f, 1.0f);
 }
 
+void DjMixerCore::setEqGain(int deckIndex, int band, float gainDb) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (band < 0 || band >= kEqBandCount) return;
+    if (!std::isfinite(gainDb)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].fx.eqGainDb[band] = std::clamp(gainDb, kEqMinDb, kEqMaxDb);
+}
+
+void DjMixerCore::setEqKill(int deckIndex, int band, bool kill) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (band < 0 || band >= kEqBandCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].fx.eqKill[band] = kill;
+}
+
+void DjMixerCore::setFilter(int deckIndex, float value) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (!std::isfinite(value)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].fx.filterTarget = std::clamp(value, -1.0f, 1.0f);
+}
+
+void DjMixerCore::setLoop(int deckIndex, double startSeconds, double lengthSeconds) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    if (!std::isfinite(startSeconds) || !std::isfinite(lengthSeconds)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    Deck &deck = mDecks[deckIndex];
+    const size_t total = deck.totalFrames();
+    if (total < 2) return;  // nothing loaded
+
+    // Stop 2 frames short of the end (interpolation needs frame idx+1).
+    const auto lastFrame = static_cast<double>(total - 2);
+    const double start = std::clamp(startSeconds * kSampleRate, 0.0, lastFrame);
+    const double end = std::min(start + lengthSeconds * kSampleRate, lastFrame);
+    if (end - start < static_cast<double>(kMinLoopFrames)) return;
+
+    deck.loopStart = start;
+    deck.loopEnd = end;
+    deck.loopActive = true;
+}
+
+void DjMixerCore::clearLoop(int deckIndex) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].loopActive = false;
+}
+
 void DjMixerCore::getDeckStates(double *out) {
     std::lock_guard<std::mutex> lock(mMutex);
     for (int d = 0; d < kDeckCount; ++d) {
@@ -302,6 +360,7 @@ void DjMixerCore::getDeckStates(double *out) {
                 static_cast<double>(deck.totalFrames()) / kSampleRate;
         out[d * kStateValuesPerDeck + 2] = deck.isPlaying ? 1.0 : 0.0;
         out[d * kStateValuesPerDeck + 3] = deck.reverse ? 1.0 : 0.0;
+        out[d * kStateValuesPerDeck + 4] = deck.loopActive ? 1.0 : 0.0;
     }
 }
 
@@ -325,6 +384,10 @@ void DjMixerCore::stopAll() {
         deck.appliedTransport = 0.0f;
         deck.seekTarget = -1.0;
         deck.analysis = BpmResult();
+        deck.loopActive = false;
+        deck.fx.engaged = false;
+        deck.fx.wet = 0.0f;
+        deck.fx.filterWasOn = false;
         deck.reverse = false;
         deck.glide = Deck::Glide::None;
         deck.backspinDecelerating = false;
@@ -332,7 +395,122 @@ void DjMixerCore::stopAll() {
     }
 }
 
+namespace {
+
+float dbToLinear(float db) { return std::pow(10.0f, db / 20.0f); }
+
+/// Sweep-filter cutoff for a knob value: negative = low-pass 20 kHz..80 Hz,
+/// positive = high-pass 20 Hz..8 kHz (both exponential, so the sweep feels
+/// even).
+double sweepCutoffHz(float value) {
+    const double a = std::fabs(static_cast<double>(value));
+    return value < 0.0f ? 20000.0 * std::pow(80.0 / 20000.0, a)
+                        : 20.0 * std::pow(8000.0 / 20.0, a);
+}
+
+}  // namespace
+
+void DjMixerCore::applyDeckFx(Deck &deck, float *buf, int32_t numFrames, float blockSeconds) {
+    using S = Deck::Fx;
+    Deck::Fx &fx = deck.fx;
+
+    float target[kEqBandCount];
+    bool wanted = std::fabs(fx.filterTarget) >= kFilterDeadZone;
+    for (int b = 0; b < kEqBandCount; ++b) {
+        target[b] = fx.eqKill[b] ? 0.0f : dbToLinear(fx.eqGainDb[b]);
+        if (target[b] != 1.0f) wanted = true;
+    }
+
+    if (!fx.engaged) {
+        if (!wanted) return;  // untouched: the signal passes through bit-for-bit
+
+        // First use: build the crossover network and fade it in.
+        const BiquadCoeffs lp1 = designLowPass(kEqLowMidHz, kButterworthQ, kSampleRate);
+        const BiquadCoeffs hp1 = designHighPass(kEqLowMidHz, kButterworthQ, kSampleRate);
+        const BiquadCoeffs lp2 = designLowPass(kEqMidHighHz, kButterworthQ, kSampleRate);
+        const BiquadCoeffs hp2 = designHighPass(kEqMidHighHz, kButterworthQ, kSampleRate);
+        auto setPair = [&fx](S::Section first, S::Section second, const BiquadCoeffs &c) {
+            fx.sections[first].setCoeffs(c);
+            fx.sections[second].setCoeffs(c);
+        };
+        setPair(S::kLp1a, S::kLp1b, lp1);
+        setPair(S::kHp1a, S::kHp1b, hp1);
+        setPair(S::kLp2a, S::kLp2b, lp2);
+        setPair(S::kHp2a, S::kHp2b, hp2);
+        setPair(S::kLpCa, S::kLpCb, lp2);
+        setPair(S::kHpCa, S::kHpCb, hp2);
+        for (auto &section : fx.sections) section.reset();
+        fx.sweep.reset();
+        for (int b = 0; b < kEqBandCount; ++b) fx.appliedGain[b] = target[b];
+        fx.filterWasOn = false;
+        fx.wet = 0.0f;
+        fx.engaged = true;
+    }
+
+    // Sweep filter: follow the knob with a short glide; on / off at the dead zone.
+    const float filterStep = kFilterSlewPerSecond * blockSeconds;
+    fx.filterApplied += std::clamp(fx.filterTarget - fx.filterApplied, -filterStep, filterStep);
+    const bool filterOn = std::fabs(fx.filterApplied) >= kFilterDeadZone;
+    if (filterOn) {
+        const double cutoff = sweepCutoffHz(fx.filterApplied);
+        fx.sweep.setCoeffs(fx.filterApplied < 0.0f
+                                   ? designLowPass(cutoff, kFilterQ, kSampleRate)
+                                   : designHighPass(cutoff, kFilterQ, kSampleRate));
+        if (!fx.filterWasOn) {  // switched on mid-signal: start with no glitch
+            fx.sweep.primeDc(0, buf[0]);
+            fx.sweep.primeDc(1, buf[1]);
+        }
+    }
+    fx.filterWasOn = filterOn;
+
+    const auto blockFrames = static_cast<float>(numFrames);
+    float gain[kEqBandCount];
+    float gainStep[kEqBandCount];
+    for (int b = 0; b < kEqBandCount; ++b) {
+        gain[b] = fx.appliedGain[b];
+        gainStep[b] = (target[b] - gain[b]) / blockFrames;
+    }
+    const float wetEnd = std::min(1.0f, fx.wet + blockSeconds / kFxEngageSeconds);
+    const float wetStep = (wetEnd - fx.wet) / blockFrames;
+    float wet = fx.wet;
+
+    for (int32_t f = 0; f < numFrames; ++f) {
+        for (int b = 0; b < kEqBandCount; ++b) gain[b] += gainStep[b];
+        wet += wetStep;
+        for (int ch = 0; ch < kChannelCount; ++ch) {
+            float &sample = buf[f * kChannelCount + ch];
+            const float x = sample;
+            // Split at 250 Hz into low / upper, then the upper part at 2.5 kHz into mid / high.
+            const float low = fx.sections[S::kLp1b].process(ch, fx.sections[S::kLp1a].process(ch, x));
+            const float upper = fx.sections[S::kHp1b].process(ch, fx.sections[S::kHp1a].process(ch, x));
+            const float mid = fx.sections[S::kLp2b].process(ch, fx.sections[S::kLp2a].process(ch, upper));
+            const float high = fx.sections[S::kHp2b].process(ch, fx.sections[S::kHp2a].process(ch, upper));
+            // The low band goes through the same 2.5 kHz split and is added back up,
+            // which lines its phase up with the others: at unity the three bands add
+            // up to a flat response.
+            const float lowAligned = fx.sections[S::kLpCb].process(ch, fx.sections[S::kLpCa].process(ch, low)) +
+                                     fx.sections[S::kHpCb].process(ch, fx.sections[S::kHpCa].process(ch, low));
+            float y = gain[0] * lowAligned + gain[1] * mid + gain[2] * high;
+            if (filterOn) y = fx.sweep.process(ch, y);
+            sample = x + (y - x) * wet;
+        }
+    }
+    for (int b = 0; b < kEqBandCount; ++b) fx.appliedGain[b] = target[b];
+    fx.wet = wetEnd;
+}
+
 void DjMixerCore::render(float *out, int32_t numFrames) {
+    // Work in chunks no larger than the scratch buffer (real audio callbacks
+    // are far smaller, so this is normally a single pass).
+    int32_t done = 0;
+    while (done < numFrames) {
+        const int32_t n = std::min(numFrames - done, kMaxRenderFrames);
+        renderChunk(out + static_cast<size_t>(done) * kChannelCount, n);
+        done += n;
+    }
+}
+
+void DjMixerCore::renderChunk(float *out, int32_t numFrames) {
     if (numFrames <= 0) return;
     std::memset(out, 0, sizeof(float) * numFrames * kChannelCount);
 
@@ -415,6 +593,24 @@ void DjMixerCore::render(float *out, int32_t numFrames) {
         float rate = deck.appliedRate;
         float transport = deck.appliedTransport;
 
+        // Each deck is rendered into its own buffer first, so its EQ and
+        // filter can be applied before it joins the mix.
+        float *scratch = mScratch.data();
+        std::memset(scratch, 0, sizeof(float) * numFrames * kChannelCount);
+
+        // Loop: when playing past the loop end, wrap back to its start.
+        // Near the end the output blends into the audio just BEFORE the loop
+        // start (position minus the loop length), which is exactly what
+        // plays next - so the value at the wrap is continuous.
+        const bool loopOn = deck.loopActive;
+        const double loopStart = deck.loopStart;
+        const double loopEnd = deck.loopEnd;
+        const double loopLength = loopEnd - loopStart;
+        const double loopFade = std::min(static_cast<double>(kLoopCrossfadeFrames),
+                                         std::min(loopLength * 0.5, loopStart));
+        const double loopFadeStart = loopEnd - loopFade;
+        constexpr float kHalfPi = 1.57079632679f;
+
         bool hitStart = false;
         for (int32_t f = 0; f < numFrames; ++f) {
             if (pos < 0.0) {  // reversed past the start of the track
@@ -440,17 +636,44 @@ void DjMixerCore::render(float *out, int32_t numFrames) {
                     deck.buffer[i0] + (deck.buffer[i1] - deck.buffer[i0]) * frac;
             const float right =
                     deck.buffer[i0 + 1] + (deck.buffer[i1 + 1] - deck.buffer[i0 + 1]) * frac;
+            float outLeft = left;
+            float outRight = right;
+            if (loopOn && loopFade > 0.0 && rate > 0.0f && pos >= loopFadeStart) {
+                const double other = pos - loopLength;  // the audio just before the loop start
+                if (other >= 0.0) {
+                    const auto oIdx = static_cast<size_t>(other);
+                    const auto oFrac = static_cast<float>(other - static_cast<double>(oIdx));
+                    const size_t j0 = oIdx * kChannelCount;
+                    const size_t j1 = j0 + kChannelCount;
+                    const float oLeft = deck.buffer[j0] + (deck.buffer[j1] - deck.buffer[j0]) * oFrac;
+                    const float oRight = deck.buffer[j0 + 1] + (deck.buffer[j1 + 1] - deck.buffer[j0 + 1]) * oFrac;
+                    const auto t = static_cast<float>((pos - loopFadeStart) / loopFade);
+                    const float gainOut = std::cos(t * kHalfPi);
+                    const float gainIn = std::sin(t * kHalfPi);
+                    outLeft = left * gainOut + oLeft * gainIn;
+                    outRight = right * gainOut + oRight * gainIn;
+                }
+            }
             const float speedGain = std::min(1.0f, std::fabs(rate) * kSpeedGainSlope);
             const float level = gain * transport * speedGain;
-            out[f * kChannelCount] += left * level;
-            out[f * kChannelCount + 1] += right * level;
+            scratch[f * kChannelCount] += outLeft * level;
+            scratch[f * kChannelCount + 1] += outRight * level;
 
             pos += rate;
+            if (loopOn) {
+                if (pos >= loopEnd) {
+                    pos -= loopLength;
+                } else if (pos < loopStart && rate < 0.0f) {
+                    pos += loopLength;
+                }
+            }
         }
         if (pos < 0.0) {
             pos = 0.0;
             hitStart = true;
         }
+        applyDeckFx(deck, scratch, numFrames, blockSeconds);
+        for (int32_t i = 0; i < numFrames * kChannelCount; ++i) out[i] += scratch[i];
         deck.appliedGain = targetGain;
         deck.appliedRate = blockEndRate;
         deck.appliedTransport = targetTransport;

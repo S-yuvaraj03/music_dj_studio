@@ -37,7 +37,7 @@ int main() {
     core.prepareSfxPads();
     for (int i = 0; i < 30000; ++i) {
         const int deck = i % 2;
-        switch (i % 16) {
+        switch (i % 22) {
             case 0: core.play(deck); break;
             case 1: core.pause(deck); break;
             case 2: core.seek(deck, (i % 100) / 50.0); break;
@@ -53,6 +53,12 @@ int main() {
             case 13: core.triggerSfxPad(i % 8); break;
             case 14: core.setSfxGain((i % 10) / 10.0f); break;
             case 15: if (i % 500 == 15) core.stopSfx(); break;
+            case 16: core.setEqGain(deck, i % 3, static_cast<float>((i % 33) - 26)); break;
+            case 17: core.setEqKill(deck, i % 3, (i / 3) % 2 == 0); break;
+            case 18: core.setFilter(deck, static_cast<float>((i % 41) - 20) / 20.0f); break;
+            case 19: core.setLoop(deck, (i % 90) / 50.0, 0.05 + (i % 40) / 40.0); break;
+            case 20: core.clearLoop(deck); break;
+            case 21: if (i % 200 == 21) core.setLoop(deck, 0.0, 0.3); break;
             default: break;
         }
     }

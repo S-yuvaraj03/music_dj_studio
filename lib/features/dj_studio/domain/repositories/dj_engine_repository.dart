@@ -3,6 +3,7 @@ import '../../../library/domain/entities/track.dart';
 import '../entities/crossfader_curve.dart';
 import '../entities/deck_id.dart';
 import '../entities/dj_deck_state.dart';
+import '../entities/eq_band.dart';
 import '../entities/sfx_pad.dart';
 import '../entities/track_analysis.dart';
 
@@ -51,6 +52,25 @@ abstract interface class DjEngineRepository {
 
   /// Pad volume, 0.0 to 1.0.
   Future<Result<void>> setSfxVolume(double volume);
+
+  /// One EQ band of [deck], in decibels (-26 to +6; 0 = flat).
+  Future<Result<void>> setEqGain(DeckId deck, EqBand band, double gainDb);
+
+  /// Silences (or restores) one EQ band of [deck].
+  Future<Result<void>> setEqKill(DeckId deck, EqBand band, bool kill);
+
+  /// The sweep filter of [deck]: -1 = low-pass, 0 = off, +1 = high-pass.
+  Future<Result<void>> setFilter(DeckId deck, double value);
+
+  /// Loops [length] of the track starting at [start] (both in track time).
+  Future<Result<void>> setLoop(DeckId deck, Duration start, Duration length);
+
+  /// Leaves the loop; playback carries on past the loop end.
+  Future<Result<void>> clearLoop(DeckId deck);
+
+  /// The exact playhead position right now - fresher than the state stream,
+  /// which is up to 100 ms old. Used to place cues and loops precisely.
+  Future<Result<Duration>> getPosition(DeckId deck);
 
   /// [position]: 0.0 = all Deck A, 1.0 = all Deck B.
   Future<Result<void>> setCrossfader(double position, CrossfaderCurve curve);

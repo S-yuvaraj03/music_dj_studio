@@ -8,7 +8,10 @@ import '../../../../core/usecase/usecase.dart';
 import '../../../library/domain/entities/track.dart';
 import '../../../library/domain/usecases/get_all_tracks_usecase.dart';
 import '../../domain/entities/deck_id.dart';
+import '../../domain/entities/deck_page.dart';
 import '../../domain/entities/dj_limits.dart';
+import '../../domain/entities/eq_band.dart';
+import '../../domain/entities/eq_settings.dart';
 import '../../domain/entities/dj_deck_state.dart';
 import '../../domain/entities/track_analysis.dart';
 import '../../domain/repositories/dj_engine_repository.dart';
@@ -25,7 +28,13 @@ import '../../domain/usecases/set_crossfader_usecase.dart';
 import '../../domain/usecases/set_deck_gain_usecase.dart';
 import '../../domain/usecases/set_deck_rate_usecase.dart';
 import '../../domain/usecases/prepare_sfx_usecase.dart';
+import '../../domain/usecases/clear_deck_loop_usecase.dart';
+import '../../domain/usecases/get_deck_position_usecase.dart';
+import '../../domain/usecases/set_deck_filter_usecase.dart';
+import '../../domain/usecases/set_deck_loop_usecase.dart';
 import '../../domain/usecases/set_deck_reverse_usecase.dart';
+import '../../domain/usecases/set_eq_gain_usecase.dart';
+import '../../domain/usecases/set_eq_kill_usecase.dart';
 import '../../domain/usecases/set_sfx_volume_usecase.dart';
 import '../../domain/usecases/stop_sfx_usecase.dart';
 import '../../domain/usecases/trigger_sfx_pad_usecase.dart';
@@ -55,6 +64,12 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     required TriggerSfxPadUseCase triggerSfxPad,
     required StopSfxUseCase stopSfx,
     required SetSfxVolumeUseCase setSfxVolume,
+    required SetEqGainUseCase setEqGain,
+    required SetEqKillUseCase setEqKill,
+    required SetDeckFilterUseCase setDeckFilter,
+    required SetDeckLoopUseCase setDeckLoop,
+    required ClearDeckLoopUseCase clearDeckLoop,
+    required GetDeckPositionUseCase getDeckPosition,
   })  : _engine = engine,
         _mainPlayer = mainPlayer,
         _getAllTracks = getAllTracks,
@@ -75,6 +90,12 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
         _triggerSfxPad = triggerSfxPad,
         _stopSfx = stopSfx,
         _setSfxVolume = setSfxVolume,
+        _setEqGain = setEqGain,
+        _setEqKill = setEqKill,
+        _setDeckFilter = setDeckFilter,
+        _setDeckLoop = setDeckLoop,
+        _clearDeckLoop = clearDeckLoop,
+        _getDeckPosition = getDeckPosition,
         super(const DjStudioState()) {
     on<DjStudioStarted>(_onStarted);
     on<DjTrackLoadRequested>(_onTrackLoadRequested);
@@ -92,6 +113,14 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     on<DjSfxPadPressed>(_onSfxPadPressed);
     on<DjSfxStopRequested>(_onSfxStopRequested);
     on<DjSfxVolumeChanged>(_onSfxVolumeChanged);
+    on<DjEqChanged>(_onEqChanged);
+    on<DjEqKillToggled>(_onEqKillToggled);
+    on<DjFilterChanged>(_onFilterChanged);
+    on<DjDeckPageSelected>(_onDeckPageSelected);
+    on<DjCuePressed>(_onCuePressed);
+    on<DjCueClearModeToggled>(_onCueClearModeToggled);
+    on<DjLoopRequested>(_onLoopRequested);
+    on<DjLoopExited>(_onLoopExited);
     on<DjFailureAcknowledged>(_onFailureAcknowledged);
     on<DjDeckStatesReceived>(_onDeckStatesReceived);
     on<DjMainPlayerStarted>(_onMainPlayerStarted);
@@ -118,6 +147,12 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
   final TriggerSfxPadUseCase _triggerSfxPad;
   final StopSfxUseCase _stopSfx;
   final SetSfxVolumeUseCase _setSfxVolume;
+  final SetEqGainUseCase _setEqGain;
+  final SetEqKillUseCase _setEqKill;
+  final SetDeckFilterUseCase _setDeckFilter;
+  final SetDeckLoopUseCase _setDeckLoop;
+  final ClearDeckLoopUseCase _clearDeckLoop;
+  final GetDeckPositionUseCase _getDeckPosition;
 
   StreamSubscription<List<DjDeckState>>? _statesSub;
   StreamSubscription<bool>? _mainPlayingSub;
@@ -168,6 +203,25 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
       await _setScreenAwake(const SetScreenAwakeParams(awake: true)),
       emit,
     );
+
+    // Neutral EQ and filter on both decks, in case an earlier session left
+    // them set in the native engine.
+    for (final DeckId deck in DeckId.values) {
+      for (final EqBand band in EqBand.values) {
+        _emitIfFailed(
+          await _setEqGain(SetEqGainParams(deck: deck, band: band, gainDb: 0)),
+          emit,
+        );
+        _emitIfFailed(
+          await _setEqKill(SetEqKillParams(deck: deck, band: band, kill: false)),
+          emit,
+        );
+      }
+      _emitIfFailed(
+        await _setDeckFilter(SetDeckFilterParams(deck: deck, value: 0)),
+        emit,
+      );
+    }
 
     // Open the audio output and synthesize the pad sounds (the native side
     // does this off the UI thread); the pads stay disabled until it is done.
@@ -269,6 +323,7 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
             duration: engineState.duration,
             isPlaying: engineState.isPlaying,
             isReversed: engineState.isReversed,
+            isLooping: engineState.isLooping,
           ),
         ),
       ),
@@ -391,6 +446,193 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     emit(state.copyWith(sfxVolume: event.volume));
     _emitIfFailed(
       await _setSfxVolume(SetSfxVolumeParams(volume: event.volume)),
+      emit,
+    );
+  }
+
+  Future<void> _onEqChanged(
+    DjEqChanged event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState deck = state.deck(event.deck);
+    emit(
+      state.withDeck(
+        event.deck,
+        deck.copyWith(eq: deck.eq.withPosition(event.band, event.position)),
+      ),
+    );
+    _emitIfFailed(
+      await _setEqGain(
+        SetEqGainParams(
+          deck: event.deck,
+          band: event.band,
+          gainDb: EqMath.positionToDb(event.position),
+        ),
+      ),
+      emit,
+    );
+  }
+
+  Future<void> _onEqKillToggled(
+    DjEqKillToggled event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState deck = state.deck(event.deck);
+    final bool kill = !deck.eq.isKilled(event.band);
+    emit(
+      state.withDeck(
+        event.deck,
+        deck.copyWith(eq: deck.eq.withKill(event.band, kill)),
+      ),
+    );
+    _emitIfFailed(
+      await _setEqKill(
+        SetEqKillParams(deck: event.deck, band: event.band, kill: kill),
+      ),
+      emit,
+    );
+  }
+
+  Future<void> _onFilterChanged(
+    DjFilterChanged event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    emit(
+      state.withDeck(
+        event.deck,
+        state.deck(event.deck).copyWith(filter: event.value),
+      ),
+    );
+    _emitIfFailed(
+      await _setDeckFilter(
+        SetDeckFilterParams(deck: event.deck, value: event.value),
+      ),
+      emit,
+    );
+  }
+
+  void _onDeckPageSelected(
+    DjDeckPageSelected event,
+    Emitter<DjStudioState> emit,
+  ) {
+    final DjDeckViewState deck = state.deck(event.deck);
+    final DeckPage next =
+        deck.page == event.page ? DeckPage.transport : event.page;
+    emit(state.withDeck(event.deck, deck.copyWith(page: next)));
+  }
+
+  void _onCueClearModeToggled(
+    DjCueClearModeToggled event,
+    Emitter<DjStudioState> emit,
+  ) {
+    final DjDeckViewState deck = state.deck(event.deck);
+    emit(
+      state.withDeck(
+        event.deck,
+        deck.copyWith(cueClearMode: !deck.cueClearMode),
+      ),
+    );
+  }
+
+  Future<void> _onCuePressed(
+    DjCuePressed event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState deck = state.deck(event.deck);
+    if (!deck.hasTrack) return;
+
+    if (deck.cueClearMode) {
+      emit(
+        state.withDeck(
+          event.deck,
+          deck.copyWith(cues: deck.cues.withSlot(event.slot, null)),
+        ),
+      );
+      return;
+    }
+
+    final Duration? saved = deck.cues[event.slot];
+    if (saved == null) {
+      // Empty slot: store the EXACT playhead position - not the up-to-100 ms
+      // old one that is on screen, which would put the cue early.
+      final Result<Duration> position =
+          await _getDeckPosition(GetDeckPositionParams(deck: event.deck));
+      switch (position) {
+        case Success<Duration>(:final data):
+          final DjDeckViewState latest = state.deck(event.deck);
+          emit(
+            state.withDeck(
+              event.deck,
+              latest.copyWith(cues: latest.cues.withSlot(event.slot, data)),
+            ),
+          );
+        case Error<Duration>(:final failure):
+          emit(state.copyWith(failure: failure));
+      }
+      return;
+    }
+
+    // Set slot: jump there (click-free) and play.
+    _emitIfFailed(
+      await _seekDeck(SeekDeckParams(deck: event.deck, position: saved)),
+      emit,
+    );
+    if (!deck.isPlaying) {
+      await _yieldMainPlayer(emit);
+      _emitIfFailed(await _playDeck(PlayDeckParams(deck: event.deck)), emit);
+    }
+  }
+
+  Future<void> _onLoopRequested(
+    DjLoopRequested event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState deck = state.deck(event.deck);
+    final double? bpm = deck.bpm;
+    if (!deck.hasTrack || bpm == null) return;
+
+    // Pressing the loop that is already running leaves it.
+    if (deck.isLooping && deck.loopBeats == event.beats) {
+      _emitIfFailed(
+        await _clearDeckLoop(ClearDeckLoopParams(deck: event.deck)),
+        emit,
+      );
+      return;
+    }
+
+    final Result<Duration> position =
+        await _getDeckPosition(GetDeckPositionParams(deck: event.deck));
+    switch (position) {
+      case Success<Duration>(:final data):
+        // The length comes from the tempo as shown - including the user's
+        // x2 / /2 correction - and is in track time, so changing the deck's
+        // speed afterwards scales the loop like on a turntable.
+        final Duration length = Duration(
+          microseconds: (event.beats * 60.0 / bpm * 1000000).round(),
+        );
+        emit(
+          state.withDeck(
+            event.deck,
+            state.deck(event.deck).copyWith(loopBeats: event.beats),
+          ),
+        );
+        _emitIfFailed(
+          await _setDeckLoop(
+            SetDeckLoopParams(deck: event.deck, start: data, length: length),
+          ),
+          emit,
+        );
+      case Error<Duration>(:final failure):
+        emit(state.copyWith(failure: failure));
+    }
+  }
+
+  Future<void> _onLoopExited(
+    DjLoopExited event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    _emitIfFailed(
+      await _clearDeckLoop(ClearDeckLoopParams(deck: event.deck)),
       emit,
     );
   }

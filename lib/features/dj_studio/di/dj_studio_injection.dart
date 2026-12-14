@@ -19,7 +19,13 @@ import '../domain/usecases/set_crossfader_usecase.dart';
 import '../domain/usecases/set_deck_gain_usecase.dart';
 import '../domain/usecases/set_deck_rate_usecase.dart';
 import '../domain/usecases/prepare_sfx_usecase.dart';
+import '../domain/usecases/clear_deck_loop_usecase.dart';
+import '../domain/usecases/get_deck_position_usecase.dart';
+import '../domain/usecases/set_deck_filter_usecase.dart';
+import '../domain/usecases/set_deck_loop_usecase.dart';
 import '../domain/usecases/set_deck_reverse_usecase.dart';
+import '../domain/usecases/set_eq_gain_usecase.dart';
+import '../domain/usecases/set_eq_kill_usecase.dart';
 import '../domain/usecases/set_sfx_volume_usecase.dart';
 import '../domain/usecases/stop_sfx_usecase.dart';
 import '../domain/usecases/trigger_sfx_pad_usecase.dart';
@@ -88,6 +94,24 @@ void registerDjStudioDependencies(GetIt getIt) {
     ..registerLazySingleton<SetSfxVolumeUseCase>(
       () => SetSfxVolumeUseCase(getIt<DjEngineRepository>()),
     )
+    ..registerLazySingleton<SetEqGainUseCase>(
+      () => SetEqGainUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<SetEqKillUseCase>(
+      () => SetEqKillUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<SetDeckFilterUseCase>(
+      () => SetDeckFilterUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<SetDeckLoopUseCase>(
+      () => SetDeckLoopUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<ClearDeckLoopUseCase>(
+      () => ClearDeckLoopUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<GetDeckPositionUseCase>(
+      () => GetDeckPositionUseCase(getIt<DjEngineRepository>()),
+    )
     // Factory, not singleton: every time the workspace opens it gets a
     // fresh bloc, and closing the workspace closes the bloc (which stops
     // the engine and lets the screen sleep again).
@@ -113,6 +137,12 @@ void registerDjStudioDependencies(GetIt getIt) {
         triggerSfxPad: getIt<TriggerSfxPadUseCase>(),
         stopSfx: getIt<StopSfxUseCase>(),
         setSfxVolume: getIt<SetSfxVolumeUseCase>(),
+        setEqGain: getIt<SetEqGainUseCase>(),
+        setEqKill: getIt<SetEqKillUseCase>(),
+        setDeckFilter: getIt<SetDeckFilterUseCase>(),
+        setDeckLoop: getIt<SetDeckLoopUseCase>(),
+        clearDeckLoop: getIt<ClearDeckLoopUseCase>(),
+        getDeckPosition: getIt<GetDeckPositionUseCase>(),
       ),
     );
 }

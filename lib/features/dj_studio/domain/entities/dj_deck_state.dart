@@ -8,6 +8,7 @@ class DjDeckState extends Equatable {
     required this.duration,
     required this.isPlaying,
     this.isReversed = false,
+    this.isLooping = false,
   });
 
   /// 0 = Deck A, 1 = Deck B.
@@ -26,7 +27,17 @@ class DjDeckState extends Equatable {
   /// True while the deck is set to play backwards.
   final bool isReversed;
 
+  /// True while a loop is active. The engine ends a loop by itself when you
+  /// seek out of it, so this is read from the engine, not assumed.
+  final bool isLooping;
+
   @override
-  List<Object?> get props =>
-      <Object?>[deckIndex, position, duration, isPlaying, isReversed];
+  List<Object?> get props => <Object?>[
+        deckIndex,
+        position,
+        duration,
+        isPlaying,
+        isReversed,
+        isLooping,
+      ];
 }

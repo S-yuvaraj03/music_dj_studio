@@ -45,6 +45,11 @@ public:
     void triggerSfxPad(int padIndex) { mCore.triggerSfxPad(padIndex); }
     void stopSfx() { mCore.stopSfx(); }
     void setSfxGain(float gain) { mCore.setSfxGain(gain); }
+    void setEqGain(int deckIndex, int band, float gainDb) { mCore.setEqGain(deckIndex, band, gainDb); }
+    void setEqKill(int deckIndex, int band, bool kill) { mCore.setEqKill(deckIndex, band, kill); }
+    void setFilter(int deckIndex, float value) { mCore.setFilter(deckIndex, value); }
+    void setLoop(int deckIndex, double startSeconds, double lengthSeconds) { mCore.setLoop(deckIndex, startSeconds, lengthSeconds); }
+    void clearLoop(int deckIndex) { mCore.clearLoop(deckIndex); }
     void getDeckStates(double *out) { mCore.getDeckStates(out); }
     void getTrackAnalysis(int deckIndex, double *out) { mCore.getTrackAnalysis(deckIndex, out); }
 

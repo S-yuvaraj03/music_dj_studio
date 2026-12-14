@@ -44,5 +44,16 @@ object DjNativeEngine {
     external fun nativeTriggerSfxPad(padIndex: Int)
     external fun nativeStopSfx()
     external fun nativeSetSfxGain(gain: Float)
+
+    /// Per-deck EQ: band 0 = low, 1 = mid, 2 = high.
+    external fun nativeSetEqGain(deckIndex: Int, band: Int, gainDb: Float)
+    external fun nativeSetEqKill(deckIndex: Int, band: Int, kill: Boolean)
+
+    /// Sweep filter: -1 = low-pass, 0 = off, +1 = high-pass.
+    external fun nativeSetDeckFilter(deckIndex: Int, value: Float)
+
+    /// Loop [lengthSeconds] of the track from [startSeconds] (track time).
+    external fun nativeSetDeckLoop(deckIndex: Int, startSeconds: Double, lengthSeconds: Double)
+    external fun nativeClearDeckLoop(deckIndex: Int)
     external fun nativeStop()
 }

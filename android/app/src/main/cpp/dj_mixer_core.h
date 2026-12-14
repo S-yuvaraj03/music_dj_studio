@@ -8,6 +8,7 @@
 
 #include "bpm_detector.h"
 #include "sfx_synth.h"
+#include "dj_filters.h"
 
 /// The platform-neutral heart of the DJ engine: two decks, resampling to
 /// one engine rate, per-block gain / rate / transport ramps, crossfader,
@@ -29,7 +30,7 @@ public:
     static constexpr int kDeckCount = 2;
 
     // Values per deck written by getDeckStates().
-    static constexpr int kStateValuesPerDeck = 4;
+    static constexpr int kStateValuesPerDeck = 5;
 
     // Values per deck written by getTrackAnalysis().
     static constexpr int kAnalysisValuesPerDeck = 3;
@@ -74,6 +75,36 @@ public:
     // A pad that is retriggered or stopped fades out over this many frames
     // (5 ms) instead of cutting off - a hard cut is a click.
     static constexpr int kSfxFadeFrames = 240;
+
+    // --- per-deck EQ (3-band isolator) and sweep filter ---
+    static constexpr int kEqBandCount = 3;
+    static constexpr int kEqLow = 0;
+    static constexpr int kEqMid = 1;
+    static constexpr int kEqHigh = 2;
+    static constexpr float kEqMinDb = -26.0f;
+    static constexpr float kEqMaxDb = 6.0f;
+    // Crossover frequencies between the low / mid / high bands.
+    static constexpr double kEqLowMidHz = 250.0;
+    static constexpr double kEqMidHighHz = 2500.0;
+    // Sweep filter knob -1..+1: negative = low-pass (20 kHz down to 80 Hz),
+    // positive = high-pass (20 Hz up to 8 kHz), within the dead zone = off.
+    static constexpr float kFilterDeadZone = 0.02f;
+    static constexpr float kFilterQ = 1.0f;
+    static constexpr float kFilterSlewPerSecond = 10.0f;
+    // The first time a deck's EQ / filter is used, the processed signal
+    // fades in over this long. Filters that have just been switched on have
+    // no history, so their first milliseconds are a transient; the fade
+    // hides it.
+    static constexpr float kFxEngageSeconds = 0.05f;
+    // render() works in chunks of at most this many frames.
+    static constexpr int kMaxRenderFrames = 2048;
+
+    // --- loops ---
+    // The end of a loop blends into the audio just before its start over
+    // this many frames (5 ms), so the wrap has no click.
+    static constexpr int kLoopCrossfadeFrames = 240;
+    // Shortest loop that is accepted (20 ms).
+    static constexpr int kMinLoopFrames = 960;
 
     /// Resamples [pcmData] (interleaved float at [sourceSampleRate] /
     /// [channelCount]) to the engine format and starts it playing on deck
@@ -138,10 +169,38 @@ public:
     /// Pad volume 0..1, smoothed like the deck volumes.
     void setSfxGain(float gain);
 
+    /// Per-deck 3-band EQ. [band] is kEqLow / kEqMid / kEqHigh; [gainDb] is
+    /// clamped to [kEqMinDb, kEqMaxDb]. Changes ramp over one audio block, so
+    /// they never click. Until a deck's EQ or filter is first touched, its
+    /// signal passes through bit-for-bit; after that the (flat) filter
+    /// network stays in the path until the next track is loaded.
+    void setEqGain(int deckIndex, int band, float gainDb);
+
+    /// Kill: silences the band entirely. The gain setting is kept, so
+    /// un-killing restores it.
+    void setEqKill(int deckIndex, int band, bool kill);
+
+    /// Sweep filter: -1 = low-pass down at 80 Hz, 0 = off, +1 = high-pass up
+    /// at 8 kHz. Follows the knob with a short glide.
+    void setFilter(int deckIndex, float value);
+
+    /// Loops the track region [startSeconds, startSeconds + lengthSeconds)
+    /// (positions are in TRACK time, so a speed change scales the loop in
+    /// real time like on a turntable). The loop end blends into the audio
+    /// just before the start, so the wrap is seamless. Ignored when the
+    /// region is shorter than kMinLoopFrames or lies outside the track; a
+    /// region running past the end is shortened to fit.
+    void setLoop(int deckIndex, double startSeconds, double lengthSeconds);
+
+    /// Leaves the loop: playback simply carries on past the loop end.
+    /// (Seeking to a point outside the loop does the same.)
+    void clearLoop(int deckIndex);
+
     /// Per deck, writes kStateValuesPerDeck doubles into [out]:
     ///   [0] position in seconds, [1] duration in seconds,
     ///   [2] 1.0 if playing (the requested state), else 0.0,
-    ///   [3] 1.0 if the deck is set to play in reverse, else 0.0.
+    ///   [3] 1.0 if the deck is set to play in reverse, else 0.0,
+    ///   [4] 1.0 while a loop is active, else 0.0.
     /// [out] must hold kDeckCount * kStateValuesPerDeck doubles.
     void getDeckStates(double *out);
 
@@ -199,6 +258,33 @@ private:
         float glideSlew = 0.0f;          // slew used while braking / decelerating
         bool backspinDecelerating = false;
 
+        // Loop region in frames (valid while loopActive).
+        bool loopActive = false;
+        double loopStart = 0.0;
+        double loopEnd = 0.0;
+
+        // Per-deck EQ and sweep filter.
+        struct Fx {
+            // Three-band crossover: each 4th-order Linkwitz-Riley split is
+            // two identical 2nd-order sections.
+            enum Section {
+                kLp1a, kLp1b, kHp1a, kHp1b,  // low | upper, at kEqLowMidHz
+                kLp2a, kLp2b, kHp2a, kHp2b,  // mid | high, at kEqMidHighHz
+                kLpCa, kLpCb, kHpCa, kHpCb,  // all-pass (same split) to line the low band up
+                kSectionCount
+            };
+            std::array<Biquad, kSectionCount> sections;
+            Biquad sweep;
+            float eqGainDb[kEqBandCount] = {0.0f, 0.0f, 0.0f};
+            bool eqKill[kEqBandCount] = {false, false, false};
+            float appliedGain[kEqBandCount] = {1.0f, 1.0f, 1.0f};  // linear
+            float filterTarget = 0.0f;
+            float filterApplied = 0.0f;
+            bool filterWasOn = false;
+            bool engaged = false;  // false: untouched, bit-exact pass-through
+            float wet = 0.0f;      // 0..1 fade-in of the processed signal
+        } fx;
+
         size_t totalFrames() const { return buffer.size() / kChannelCount; }
         float targetGain() const { return channelGain * crossfaderGain; }
         float signedTargetRate() const { return reverse ? -targetRate : targetRate; }
@@ -206,6 +292,7 @@ private:
 
     std::mutex mMutex;
     std::array<Deck, kDeckCount> mDecks;
+    std::array<float, kMaxRenderFrames * kChannelCount> mScratch{};
 
     // Sound-effect pads: synthesized buffers plus a pool of playing voices.
     struct SfxVoice {
@@ -225,4 +312,7 @@ private:
             int32_t srcRate);
     static void computeCrossfaderGains(float position, int curve,
                                        float &gainA, float &gainB);
+
+    void renderChunk(float *out, int32_t numFrames);
+    void applyDeckFx(Deck &deck, float *buf, int32_t numFrames, float blockSeconds);
 };

@@ -3,10 +3,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/deck_id.dart';
+import '../../domain/entities/deck_page.dart';
 import '../../domain/entities/dj_limits.dart';
 import '../bloc/dj_studio_bloc.dart';
 import '../bloc/dj_studio_event.dart';
 import '../bloc/dj_studio_state.dart';
+import 'deck_cue_panel.dart';
+import 'deck_fx_panel.dart';
 import 'deck_seek_bar.dart';
 import 'track_picker_dialog.dart';
 
@@ -86,6 +89,11 @@ class DeckPanel extends StatelessWidget {
                   ),
                   if (view.hasTrack) ...<Widget>[
                     _PerformanceRow(deck: deck, view: view),
+                    if (view.page == DeckPage.eq)
+                      DeckFxPanel(deck: deck, view: view)
+                    else if (view.page == DeckPage.cues)
+                      DeckCuePanel(deck: deck, view: view)
+                    else ...<Widget>[
                     DeckSeekBar(
                       position: view.position,
                       duration: view.duration,
@@ -141,6 +149,7 @@ class DeckPanel extends StatelessWidget {
                         ),
                       ],
                     ),
+                    ],
                   ],
                 ],
               ),
@@ -265,7 +274,8 @@ String _bpmLabel(DjDeckViewState view) {
   return 'BPM  $prefix${playing.toStringAsFixed(1)}';
 }
 
-/// Performance controls: reverse (latching), brake, backspin.
+/// Performance controls (reverse, brake, backspin) and the switches between
+/// the deck's pages: transport, EQ / filter, cues / loops.
 class _PerformanceRow extends StatelessWidget {
   const _PerformanceRow({required this.deck, required this.view});
 
@@ -275,24 +285,59 @@ class _PerformanceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DjStudioBloc bloc = context.read<DjStudioBloc>();
+    const TextStyle chipText = TextStyle(fontSize: 11);
+    const EdgeInsets chipLabelPadding = EdgeInsets.symmetric(horizontal: 2);
 
     return Wrap(
-      spacing: 8,
+      spacing: 6,
       children: <Widget>[
         FilterChip(
           label: const Text('REV'),
+          labelStyle: chipText,
+          labelPadding: chipLabelPadding,
+          visualDensity: VisualDensity.compact,
+          showCheckmark: false,
           selected: view.isReversed,
           onSelected: (_) => bloc.add(DjReverseToggled(deck)),
         ),
         ActionChip(
           label: const Text('BRAKE'),
+          labelStyle: chipText,
+          labelPadding: chipLabelPadding,
+          visualDensity: VisualDensity.compact,
           onPressed:
               view.isPlaying ? () => bloc.add(DjBrakeRequested(deck)) : null,
         ),
         ActionChip(
-          label: const Text('BACKSPIN'),
+          label: const Text('SPIN'),
+          tooltip: 'Backspin',
+          labelStyle: chipText,
+          labelPadding: chipLabelPadding,
+          visualDensity: VisualDensity.compact,
           onPressed:
               view.isPlaying ? () => bloc.add(DjBackspinRequested(deck)) : null,
+        ),
+        FilterChip(
+          label: const Text('EQ'),
+          labelStyle: chipText,
+          labelPadding: chipLabelPadding,
+          visualDensity: VisualDensity.compact,
+          showCheckmark: false,
+          selected: view.page == DeckPage.eq,
+          onSelected: (_) => bloc.add(
+            DjDeckPageSelected(deck: deck, page: DeckPage.eq),
+          ),
+        ),
+        FilterChip(
+          label: const Text('CUE'),
+          labelStyle: chipText,
+          labelPadding: chipLabelPadding,
+          visualDensity: VisualDensity.compact,
+          showCheckmark: false,
+          selected: view.page == DeckPage.cues,
+          onSelected: (_) => bloc.add(
+            DjDeckPageSelected(deck: deck, page: DeckPage.cues),
+          ),
         ),
       ],
     );

@@ -5,6 +5,9 @@ import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/deck_page.dart';
+import '../../domain/entities/eq_settings.dart';
+import '../../domain/entities/hot_cues.dart';
 import '../../domain/entities/track_analysis.dart';
 
 /// Everything the screen shows about ONE deck.
@@ -17,6 +20,12 @@ class DjDeckViewState extends Equatable {
     this.isLoading = false,
     this.analysis,
     this.bpmOctave = 0,
+    this.eq = const EqSettings(),
+    this.filter = 0.0,
+    this.page = DeckPage.transport,
+    this.cues = const HotCues(),
+    this.loopBeats,
+    this.cueClearMode = false,
   });
 
   final Track? track;
@@ -35,11 +44,31 @@ class DjDeckViewState extends Equatable {
   /// octaves. Octave errors are inherent to tempo detection.
   final int bpmOctave;
 
+  /// The deck's EQ as the user set it (knob positions and kill switches).
+  final EqSettings eq;
+
+  /// Sweep filter: -1 = low-pass, 0 = off, +1 = high-pass.
+  final double filter;
+
+  /// Which controls the deck shows in its lower area.
+  final DeckPage page;
+
+  /// The deck's hot cues for the track on it (kept for this session only).
+  final HotCues cues;
+
+  /// Length in beats of the loop the user last asked for. Whether a loop is
+  /// running right now is [isLooping] - the engine can end a loop on its own.
+  final double? loopBeats;
+
+  /// While on, tapping a cue pad clears it instead of triggering it.
+  final bool cueClearMode;
+
   bool get hasTrack => track != null;
   Duration get position => engine?.position ?? Duration.zero;
   Duration get duration => engine?.duration ?? Duration.zero;
   bool get isPlaying => engine?.isPlaying ?? false;
   bool get isReversed => engine?.isReversed ?? false;
+  bool get isLooping => engine?.isLooping ?? false;
 
   /// Track tempo after the user's octave correction; null when unknown.
   double? get bpm {
@@ -63,6 +92,12 @@ class DjDeckViewState extends Equatable {
     bool? isLoading,
     TrackAnalysis? analysis,
     int? bpmOctave,
+    EqSettings? eq,
+    double? filter,
+    DeckPage? page,
+    HotCues? cues,
+    double? loopBeats,
+    bool? cueClearMode,
   }) {
     return DjDeckViewState(
       track: track ?? this.track,
@@ -72,12 +107,32 @@ class DjDeckViewState extends Equatable {
       isLoading: isLoading ?? this.isLoading,
       analysis: analysis ?? this.analysis,
       bpmOctave: bpmOctave ?? this.bpmOctave,
+      eq: eq ?? this.eq,
+      filter: filter ?? this.filter,
+      page: page ?? this.page,
+      cues: cues ?? this.cues,
+      loopBeats: loopBeats ?? this.loopBeats,
+      cueClearMode: cueClearMode ?? this.cueClearMode,
     );
   }
 
   @override
   List<Object?> get props =>
-      <Object?>[track, engine, channelGain, rate, isLoading, analysis, bpmOctave];
+      <Object?>[
+        track,
+        engine,
+        channelGain,
+        rate,
+        isLoading,
+        analysis,
+        bpmOctave,
+        eq,
+        filter,
+        page,
+        cues,
+        loopBeats,
+        cueClearMode,
+      ];
 }
 
 class DjStudioState extends Equatable {

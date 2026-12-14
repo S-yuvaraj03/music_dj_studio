@@ -35,7 +35,7 @@ private const val EQUALIZER_METHOD_CHANNEL = "com.musicdjstudio/equalizer"
 private const val DJ_ENGINE_TEST_CHANNEL = "com.musicdjstudio/dj_engine_test"
 private const val DJ_ENGINE_EVENT_CHANNEL = "com.musicdjstudio/dj_engine_events"
 private const val DJ_STATE_TICK_MS = 100L
-private const val DJ_VALUES_PER_DECK = 4
+private const val DJ_VALUES_PER_DECK = 5
 
 /// How often progress ticks are pushed to Dart while playing.
 private const val PROGRESS_TICK_MS = 500L
@@ -279,6 +279,50 @@ class MainActivity : FlutterActivity() {
                     val gain = call.argument<Double>("gain")?.toFloat() ?: 0.8f
                     DjNativeEngine.nativeSetSfxGain(gain)
                     result.success(null)
+                }
+                "setEqGain" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val band = call.argument<Int>("band") ?: 0
+                    val gainDb = call.argument<Double>("gainDb")?.toFloat() ?: 0.0f
+                    DjNativeEngine.nativeSetEqGain(deckIndex, band, gainDb)
+                    result.success(null)
+                }
+                "setEqKill" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val band = call.argument<Int>("band") ?: 0
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    DjNativeEngine.nativeSetEqKill(deckIndex, band, enabled)
+                    result.success(null)
+                }
+                "setFilter" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val value = call.argument<Double>("value")?.toFloat() ?: 0.0f
+                    DjNativeEngine.nativeSetDeckFilter(deckIndex, value)
+                    result.success(null)
+                }
+                "setLoop" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val startSeconds = call.argument<Double>("startSeconds") ?: 0.0
+                    val lengthSeconds = call.argument<Double>("lengthSeconds") ?: 0.0
+                    DjNativeEngine.nativeSetDeckLoop(deckIndex, startSeconds, lengthSeconds)
+                    result.success(null)
+                }
+                "clearLoop" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    DjNativeEngine.nativeClearDeckLoop(deckIndex)
+                    result.success(null)
+                }
+                "getPosition" -> {
+                    // Fresher than the state stream (which is up to 100 ms old):
+                    // used to place cues and loops exactly.
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val states = DjNativeEngine.nativeGetDeckStates()
+                    val base = deckIndex * DJ_VALUES_PER_DECK
+                    if (deckIndex < 0 || base + 1 >= states.size) {
+                        result.error("BAD_DECK", "No such deck", null)
+                    } else {
+                        result.success(states[base])
+                    }
                 }
                 "setKeepScreenOn" -> {
                     // DJ workspace: the display must not time out mid-mix.
@@ -707,7 +751,8 @@ class MainActivity : FlutterActivity() {
                 "positionSeconds" to states[base],
                 "durationSeconds" to states[base + 1],
                 "isPlaying" to (states[base + 2] > 0.5),
-                "isReversed" to (states[base + 3] > 0.5)
+                "isReversed" to (states[base + 3] > 0.5),
+                "isLooping" to (states[base + 4] > 0.5)
             )
         }
 

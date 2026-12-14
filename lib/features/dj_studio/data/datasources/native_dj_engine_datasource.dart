@@ -42,6 +42,7 @@ class NativeDjEngineDataSource {
         duration: _secondsToDuration(m['durationSeconds']! as double),
         isPlaying: m['isPlaying']! as bool,
         isReversed: m['isReversed'] as bool? ?? false,
+        isLooping: m['isLooping'] as bool? ?? false,
       );
     }).toList();
   }
@@ -143,6 +144,60 @@ class NativeDjEngineDataSource {
         'setSfxGain',
         <String, dynamic>{'gain': gain},
       );
+
+  Future<void> setEqGain(int deckIndex, int band, double gainDb) =>
+      _channel.invokeMethod<void>(
+        'setEqGain',
+        <String, dynamic>{
+          'deckIndex': deckIndex,
+          'band': band,
+          'gainDb': gainDb,
+        },
+      );
+
+  Future<void> setEqKill(int deckIndex, int band, bool kill) =>
+      _channel.invokeMethod<void>(
+        'setEqKill',
+        <String, dynamic>{
+          'deckIndex': deckIndex,
+          'band': band,
+          'enabled': kill,
+        },
+      );
+
+  Future<void> setFilter(int deckIndex, double value) =>
+      _channel.invokeMethod<void>(
+        'setFilter',
+        <String, dynamic>{'deckIndex': deckIndex, 'value': value},
+      );
+
+  Future<void> setLoop(
+    int deckIndex,
+    Duration start,
+    Duration length,
+  ) =>
+      _channel.invokeMethod<void>(
+        'setLoop',
+        <String, dynamic>{
+          'deckIndex': deckIndex,
+          'startSeconds': start.inMicroseconds / 1000000.0,
+          'lengthSeconds': length.inMicroseconds / 1000000.0,
+        },
+      );
+
+  Future<void> clearLoop(int deckIndex) => _channel.invokeMethod<void>(
+        'clearLoop',
+        <String, dynamic>{'deckIndex': deckIndex},
+      );
+
+  /// The exact playhead position of [deckIndex], in seconds.
+  Future<double> getPositionSeconds(int deckIndex) async {
+    final double? seconds = await _channel.invokeMethod<double>(
+      'getPosition',
+      <String, dynamic>{'deckIndex': deckIndex},
+    );
+    return seconds ?? 0.0;
+  }
 
   Future<void> setScreenAwake(bool awake) => _channel.invokeMethod<void>(
         'setKeepScreenOn',

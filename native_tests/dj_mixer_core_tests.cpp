@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <array>
 #include <vector>
 
 static int g_failures = 0;
@@ -61,12 +62,12 @@ double maxErrVsScaledSource(DjMixerCore &e, const std::vector<float> &src, doubl
     return maxErr;
 }
 
-struct State { double pos, dur, playing, rev; };
+struct State { double pos, dur, playing, rev, loop; };
 State stateOf(DjMixerCore &e, int deck) {
     double v[DjMixerCore::kDeckCount * DjMixerCore::kStateValuesPerDeck] = {};
     e.getDeckStates(v);
     const int b = deck * DjMixerCore::kStateValuesPerDeck;
-    return {v[b], v[b + 1], v[b + 2], v[b + 3]};
+    return {v[b], v[b + 1], v[b + 2], v[b + 3], v[b + 4]};
 }
 
 bool monotonic(const std::vector<float> &o, bool increasing) {
@@ -768,6 +769,350 @@ int main() {
         CHECK(peak > 0.05f && peak <= 1.0f, "40 rapid triggers and bad pad indices: no crash, still sounds, never beyond full scale");
         e.stopAll();
         CHECK(allZero(pull(e)), "stopAll silences the pads too");
+    }
+
+    std::printf("\n=== new in PP2a: per-deck EQ and filter sweep ===\n");
+    // Pure test tones, so each one's level can be read back from the output.
+    auto toneAmp = [](const std::vector<float> &m, double hz) {  // m: 4800 samples = integer cycles for multiples of 10 Hz
+        const double w = 2.0 * M_PI * hz / kSr, c = 2.0 * std::cos(w);
+        double s1 = 0, s2 = 0;
+        for (float v : m) { const double s = v + c * s1 - s2; s2 = s1; s1 = s; }
+        return 2.0 * std::sqrt(std::max(0.0, s1 * s1 + s2 * s2 - c * s1 * s2)) / static_cast<double>(m.size());
+    };
+    auto dbRatio = [](double a, double b) { return 20.0 * std::log10(std::max(a, 1e-12) / std::max(b, 1e-12)); };
+    auto tonesTrack = [](std::initializer_list<double> freqs, double amp) {
+        std::vector<float> s(static_cast<size_t>(10) * kSr * 2);
+        for (size_t i = 0; i < s.size() / 2; ++i) {
+            double v = 0;
+            for (double f : freqs) v += amp * std::sin(2.0 * M_PI * f * static_cast<double>(i) / kSr);
+            s[2 * i] = s[2 * i + 1] = static_cast<float>(v);
+        }
+        return s;
+    };
+    // settle, then read the level of 60 Hz / 1 kHz / 10 kHz in 0.1 s of output
+    auto measure = [&](DjMixerCore &e) {
+        for (int i = 0; i < 80; ++i) pull(e);
+        std::vector<float> m;
+        while (m.size() < 4800) {
+            const auto o = pull(e);
+            for (int f = 0; f < kBlock && m.size() < 4800; ++f) m.push_back(o[2 * f]);
+        }
+        return std::array<double, 3>{toneAmp(m, 60), toneAmp(m, 1000), toneAmp(m, 10000)};
+    };
+    const auto chord = tonesTrack({60.0, 1000.0, 10000.0}, 0.2);
+    std::array<double, 3> base{};
+    {
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        base = measure(e);
+        CHECK(std::fabs(base[0] - 0.2) < 0.004 && std::fabs(base[1] - 0.2) < 0.004 && std::fabs(base[2] - 0.2) < 0.004,
+              "the measuring rig reads the three test tones correctly (0.2 each)");
+    }
+    {   // kills
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setEqKill(0, DjMixerCore::kEqLow, true);
+        const auto a = measure(e);
+        CHECK(dbRatio(a[0], base[0]) < -40 && std::fabs(dbRatio(a[1], base[1])) < 0.3 && std::fabs(dbRatio(a[2], base[2])) < 0.3,
+              "kill LOW: the bass is gone (>40 dB down), mids and highs untouched");
+    }
+    {
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setEqKill(0, DjMixerCore::kEqMid, true);
+        const auto a = measure(e);
+        CHECK(dbRatio(a[1], base[1]) < -22 && std::fabs(dbRatio(a[0], base[0])) < 0.5 && std::fabs(dbRatio(a[2], base[2])) < 0.5,
+              "kill MID: the middle is gone (>22 dB down at 1 kHz), bass and treble untouched");
+    }
+    {
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setEqKill(0, DjMixerCore::kEqHigh, true);
+        const auto a = measure(e);
+        CHECK(dbRatio(a[2], base[2]) < -40 && std::fabs(dbRatio(a[1], base[1])) < 0.6 && std::fabs(dbRatio(a[0], base[0])) < 0.2,
+              "kill HIGH: the treble is gone (>40 dB down), mids and bass untouched");
+    }
+    {   // un-kill restores, and the network is flat at unity
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setEqKill(0, DjMixerCore::kEqLow, true);
+        measure(e);
+        e.setEqKill(0, DjMixerCore::kEqLow, false);
+        const auto a = measure(e);
+        CHECK(std::fabs(dbRatio(a[0], base[0])) < 0.1 && std::fabs(dbRatio(a[1], base[1])) < 0.1 && std::fabs(dbRatio(a[2], base[2])) < 0.1,
+              "un-kill restores the band, and the engaged network is flat (all three tones within 0.1 dB of untouched)");
+    }
+    {   // boost / cut
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setEqGain(0, DjMixerCore::kEqLow, 6.0f);
+        e.setEqGain(0, DjMixerCore::kEqHigh, -26.0f);
+        const auto a = measure(e);
+        CHECK(std::fabs(dbRatio(a[0], base[0]) - 6.0) < 0.8, "low +6 dB reads about +6 dB");
+        CHECK(std::fabs(dbRatio(a[2], base[2]) + 26.0) < 1.5, "high -26 dB reads about -26 dB");
+        e.setEqGain(0, DjMixerCore::kEqLow, 99.0f);
+        e.setEqGain(0, DjMixerCore::kEqHigh, -99.0f);
+        const auto b = measure(e);
+        CHECK(std::fabs(dbRatio(b[0], base[0]) - 6.0) < 0.8 && std::fabs(dbRatio(b[2], base[2]) + 26.0) < 1.5, "out-of-range gains are clamped to +6 / -26 dB");
+    }
+    {   // each deck has its own EQ
+        DjMixerCore e;
+        const auto lowAndHigh = tonesTrack({60.0, 10000.0}, 0.2);
+        const auto mid = tonesTrack({1000.0}, 0.2);
+        e.loadTrack(0, lowAndHigh.data(), lowAndHigh.size(), kSr, 2);
+        e.loadTrack(1, mid.data(), mid.size(), kSr, 2);
+        e.setEqKill(0, DjMixerCore::kEqLow, true);
+        const auto a = measure(e);
+        CHECK(dbRatio(a[0], base[0]) < -40 && std::fabs(dbRatio(a[1], base[1])) < 0.01 && std::fabs(dbRatio(a[2], base[2])) < 0.3,
+              "EQ is per deck: killing deck A's bass leaves deck B's signal exactly alone");
+    }
+    {   // the EQ settings survive loading the next track
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setEqKill(0, DjMixerCore::kEqLow, true);
+        measure(e);
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        const auto a = measure(e);
+        CHECK(dbRatio(a[0], base[0]) < -40, "a new track on the deck keeps the EQ settings (the bass is still killed)");
+    }
+    {   // no click when the EQ first engages, or when a kill lands
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 10; ++i) pull(e);
+        e.setEqGain(0, DjMixerCore::kEqLow, 0.5f);  // a tiny change: it only engages the chain
+        std::vector<float> a;
+        for (int i = 0; i < 30; ++i) { const auto o = pull(e); for (int f = 0; f < kBlock; ++f) a.push_back(o[2 * f]); }
+        CHECK(maxStepOf(a) < 0.012, "the first use of the EQ does not click (the filter chain fades in)");
+        e.setEqKill(0, DjMixerCore::kEqLow, true);
+        std::vector<float> k;
+        for (int i = 0; i < 20; ++i) { const auto o = pull(e); for (int f = 0; f < kBlock; ++f) k.push_back(o[2 * f]); }
+        float tail = 0;
+        for (size_t i = k.size() - 256; i < k.size(); ++i) tail = std::max(tail, std::fabs(k[i]));
+        CHECK(maxStepOf(k) < 0.015 && tail < 0.05f, "a kill ramps out without a click, and the bass is gone by the end");
+    }
+    {   // sweep filter
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setFilter(0, -0.8f);  // low-pass ~240 Hz
+        const auto a = measure(e);
+        CHECK(std::fabs(dbRatio(a[0], base[0])) < 1.0 && dbRatio(a[1], base[1]) < -18 && dbRatio(a[2], base[2]) < -40,
+              "filter left (low-pass ~240 Hz): bass passes, 1 kHz is -18 dB or more, 10 kHz is gone");
+        e.setFilter(0, 0.8f);  // high-pass ~2.4 kHz
+        const auto b = measure(e);
+        CHECK(dbRatio(b[0], base[0]) < -50 && dbRatio(b[1], base[1]) < -10 && std::fabs(dbRatio(b[2], base[2])) < 1.5,
+              "filter right (high-pass ~2.4 kHz): bass is gone, 1 kHz is down, treble passes");
+        e.setFilter(0, 0.0f);
+        const auto c = measure(e);
+        CHECK(std::fabs(dbRatio(c[0], base[0])) < 0.1 && std::fabs(dbRatio(c[1], base[1])) < 0.1 && std::fabs(dbRatio(c[2], base[2])) < 0.1,
+              "filter back to the middle: all three tones are back at full level");
+        e.setFilter(0, 99.0f);
+        e.setFilter(0, std::nanf(""));
+        CHECK(!allZero(pull(e)), "an out-of-range or NaN filter value is handled (clamped / ignored)");
+    }
+    {   // sweeping the filter does not click
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 440.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 10; ++i) pull(e);
+        e.setFilter(0, -1.0f);
+        std::vector<float> a;
+        for (int i = 0; i < 80; ++i) { const auto o = pull(e); for (int f = 0; f < kBlock; ++f) a.push_back(o[2 * f]); }
+        CHECK(maxStepOf(a) < 0.06, "a full filter sweep from open to 80 Hz does not click");
+    }
+    {   // an untouched deck is still bit-exact; chunking is invisible
+        DjMixerCore a, b;
+        auto src = sineHz(4 * kSr, 440.0, 0.5);
+        a.loadTrack(0, src.data(), src.size(), kSr, 2);
+        b.loadTrack(0, src.data(), src.size(), kSr, 2);
+        std::vector<float> big(4096 * 2);
+        a.render(big.data(), 4096);  // two internal chunks
+        double err = 0;
+        for (int blk = 0; blk < 16; ++blk) {
+            const auto o = pull(b);
+            for (int f = 0; f < kBlock * 2; ++f) err = std::max(err, static_cast<double>(std::fabs(o[f] - big[blk * kBlock * 2 + f])));
+        }
+        CHECK(err < 1e-6, "rendering 4096 frames in one call equals 16 calls of 256 (the chunking is invisible)");
+        std::vector<float> huge(5000 * 2);
+        DjMixerCore c;
+        c.loadTrack(0, src.data(), src.size(), kSr, 2);
+        c.render(huge.data(), 5000);
+        bool fine = true;
+        for (float v : huge) if (!std::isfinite(v)) fine = false;
+        CHECK(fine, "a 5000-frame render (more than one chunk, not a multiple) is fine");
+    }
+    {   // abuse: random settings under a loud chord; also bad inputs
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.loadTrack(1, chord.data(), chord.size(), kSr, 2);
+        uint32_t rng = 12345;
+        auto next = [&rng]() { rng = rng * 1664525u + 1013904223u; return static_cast<float>((rng >> 8) & 0xFFFF) / 65535.0f; };
+        bool safe = true;
+        for (int i = 0; i < 3000; ++i) {
+            const int deck = static_cast<int>(next() * 2) % 2, band = static_cast<int>(next() * 3) % 3;
+            if (i % 3 == 0) e.setEqGain(deck, band, next() * 40.0f - 30.0f);
+            if (i % 7 == 0) e.setEqKill(deck, band, next() > 0.5f);
+            if (i % 5 == 0) e.setFilter(deck, next() * 2.0f - 1.0f);
+            for (float v : pull(e)) if (!std::isfinite(v) || std::fabs(v) > 1.0f) safe = false;
+        }
+        CHECK(safe, "3000 random EQ / kill / filter changes on two decks: output always finite and within full scale");
+    }
+    {   // bad input must change nothing at all (a fresh engine: the random run above may legitimately have killed everything)
+        DjMixerCore e;
+        e.loadTrack(0, chord.data(), chord.size(), kSr, 2);
+        e.setEqGain(9, 0, 3.0f); e.setEqGain(0, 7, 3.0f); e.setEqGain(0, -1, 3.0f); e.setEqGain(0, 0, std::nanf(""));
+        e.setEqKill(5, 0, true); e.setEqKill(0, 5, true); e.setFilter(-3, 0.5f); e.setFilter(0, std::nanf(""));
+        const auto a = measure(e);
+        CHECK(std::fabs(dbRatio(a[0], base[0])) < 0.001 && std::fabs(dbRatio(a[1], base[1])) < 0.001 && std::fabs(dbRatio(a[2], base[2])) < 0.001,
+              "bad deck / band indices and NaN change nothing at all");
+    }
+
+    std::printf("\n=== new in PP3a: loops ===\n");
+    {   // the loop region holds the playhead
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 400; ++i) pull(e);
+        const double p = stateOf(e, 0).pos;
+        e.setLoop(0, p, 0.5);
+        double minPos = 1e9, maxPos = 0, prev = stateOf(e, 0).pos;
+        int wraps = 0;
+        for (int i = 0; i < 400; ++i) {
+            pull(e);
+            const double q = stateOf(e, 0).pos;
+            if (q < prev - 0.1) ++wraps;
+            minPos = std::min(minPos, q);
+            maxPos = std::max(maxPos, q);
+            prev = q;
+        }
+        CHECK(minPos >= p - 1e-9 && maxPos < p + 0.5, "loop: the playhead stays inside the 0.5 s loop region");
+        CHECK(wraps >= 3, "loop: it keeps wrapping round (3+ times in 2 seconds)");
+        CHECK(stateOf(e, 0).loop == 1.0, "loop: the deck reports looping");
+    }
+    {   // no click at the wrap, even when the loop length is NOT a whole number of waveform cycles
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 400; ++i) pull(e);
+        e.setLoop(0, stateOf(e, 0).pos, 0.5003);  // 24014 frames: 50.03 cycles
+        std::vector<float> left;
+        for (int i = 0; i < 400; ++i) { const auto o = pull(e); for (int f = 0; f < kBlock; ++f) left.push_back(o[2 * f]); }
+        CHECK(maxStepOf(left) < 0.02, "loop: no click at the wrap (largest sample-to-sample step stays at the waveform's own slope)");
+    }
+    {   // inside the loop the audio is the source, unchanged
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 400; ++i) pull(e);
+        const double s = stateOf(e, 0).pos * kSr;
+        e.setLoop(0, s / kSr, 0.5);
+        double err = -1;
+        for (int i = 0; i < 200 && err < 0; ++i) {
+            const double p0 = stateOf(e, 0).pos * kSr;
+            const bool midLoop = p0 >= s + 10 && p0 + kBlock < s + 24000 - 240;
+            const auto o = pull(e);
+            if (midLoop) {
+                err = 0;
+                for (int f = 0; f < kBlock; ++f) err = std::max(err, std::fabs(o[2 * f] - lerpAt(src, p0 + f)));
+            }
+        }
+        CHECK(err >= 0 && err < 1e-5, "loop: away from the wrap, the output is the source exactly");
+    }
+    {   // the wrap itself: the exact equal-power crossfade, then the start of the loop
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 400; ++i) pull(e);
+        const double P = stateOf(e, 0).pos * kSr;
+        const double S = P - 4800.0, E = P + 100.0, len = E - S;
+        e.setLoop(0, S / kSr, len / kSr);
+        const auto o = pull(e);
+        double err = 0;
+        for (int f = 0; f < 100; ++f) {
+            const double t = (P + f - (E - 240.0)) / 240.0;
+            const double expected = std::cos(t * M_PI / 2) * lerpAt(src, P + f) + std::sin(t * M_PI / 2) * lerpAt(src, P + f - len);
+            err = std::max(err, std::fabs(o[2 * f] - expected));
+        }
+        CHECK(err < 1e-4, "loop: the last 5 ms before the wrap are the exact equal-power blend of the loop end and the audio before the loop start");
+        double err2 = 0;
+        for (int f = 100; f < kBlock; ++f) err2 = std::max(err2, std::fabs(o[2 * f] - lerpAt(src, S + (f - 100))));
+        CHECK(err2 < 1e-4, "loop: right after the wrap it plays from the loop start");
+    }
+    {   // leaving the loop
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 400; ++i) pull(e);
+        const double p = stateOf(e, 0).pos;
+        e.setLoop(0, p, 0.5);
+        for (int i = 0; i < 20; ++i) pull(e);
+        e.clearLoop(0);
+        CHECK(stateOf(e, 0).loop == 0.0, "OUT: the deck stops reporting a loop");
+        for (int i = 0; i < 200; ++i) pull(e);
+        CHECK(stateOf(e, 0).pos > p + 0.5, "OUT: playback carries on past the old loop end");
+    }
+    {   // seeking out of the loop leaves it; seeking inside keeps it
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 400; ++i) pull(e);
+        const double p = stateOf(e, 0).pos;
+        e.setLoop(0, p, 0.5);
+        e.seek(0, p + 0.25);
+        CHECK(stateOf(e, 0).loop == 1.0, "seeking inside the loop keeps it");
+        e.seek(0, p + 1.0);
+        CHECK(stateOf(e, 0).loop == 0.0, "seeking outside the loop leaves it");
+    }
+    {   // loop + reverse
+        DjMixerCore e;
+        auto src = sineHz(8 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        for (int i = 0; i < 400; ++i) pull(e);
+        const double p = stateOf(e, 0).pos;
+        e.setLoop(0, p, 0.5);
+        for (int i = 0; i < 20; ++i) pull(e);
+        e.setReverse(0, true);
+        double minPos = 1e9, maxPos = 0;
+        bool finite = true;
+        for (int i = 0; i < 300; ++i) {
+            for (float v : pull(e)) if (!std::isfinite(v)) finite = false;
+            const double q = stateOf(e, 0).pos;
+            minPos = std::min(minPos, q);
+            maxPos = std::max(maxPos, q);
+        }
+        CHECK(finite && minPos >= p - 0.01 && maxPos < p + 0.5 + 0.01, "loop + reverse: the playhead wraps the other way and stays inside the loop");
+    }
+    {   // refused / clamped / reset
+        DjMixerCore e;
+        auto src = sineHz(4 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        e.setLoop(0, 1.0, 0.001);
+        CHECK(stateOf(e, 0).loop == 0.0, "a loop shorter than 20 ms is refused");
+        e.setLoop(0, 99.0, 1.0);
+        CHECK(stateOf(e, 0).loop == 0.0, "a loop starting past the end of the track is refused");
+        e.setLoop(0, 3.5, 5.0);
+        CHECK(stateOf(e, 0).loop == 1.0, "a loop running past the end is shortened to fit");
+        e.seek(0, 3.6);  // the playhead has to be inside a loop for the loop to hold it
+        for (int i = 0; i < 300; ++i) pull(e);
+        CHECK(stateOf(e, 0).loop == 1.0 && stateOf(e, 0).playing == 1.0 && stateOf(e, 0).pos >= 3.5 && stateOf(e, 0).pos < 4.0, "...and it loops inside the track instead of running off the end");
+        e.setLoop(9, 1.0, 1.0); e.setLoop(0, std::nan(""), 1.0); e.setLoop(0, 1.0, INFINITY); e.clearLoop(-1);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        CHECK(stateOf(e, 0).loop == 0.0, "loading a new track clears the loop (and bad inputs did no harm)");
+        e.setLoop(0, 1.0, 0.5);
+        e.stopAll();
+        CHECK(stateOf(e, 0).loop == 0.0, "stopAll clears the loop");
+    }
+    {   // a loop at the very start of the track has no audio before it to blend with: it must still work
+        DjMixerCore e;
+        auto src = sineHz(4 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        e.pause(0); pull(e); pull(e);
+        e.seek(0, 0.0);
+        e.setLoop(0, 0.0, 0.25);
+        e.play(0);
+        bool finite = true;
+        for (int i = 0; i < 200; ++i) for (float v : pull(e)) if (!std::isfinite(v)) finite = false;
+        CHECK(finite && stateOf(e, 0).pos < 0.26, "a loop starting at 0:00 works (hard wrap: there is nothing earlier to blend with)");
     }
 
     std::printf("\n%s (%d failure%s)\n", g_failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED",

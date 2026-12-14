@@ -154,3 +154,33 @@ Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetSfxGain(
         JNIEnv *env, jobject thiz, jfloat gain) {
     ensureEngine()->setSfxGain(gain);
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetEqGain(
+        JNIEnv *env, jobject thiz, jint deckIndex, jint band, jfloat gainDb) {
+    if (DjAudioEngine *e = existingEngine()) e->setEqGain(deckIndex, band, gainDb);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetEqKill(
+        JNIEnv *env, jobject thiz, jint deckIndex, jint band, jboolean kill) {
+    if (DjAudioEngine *e = existingEngine()) e->setEqKill(deckIndex, band, kill == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetDeckFilter(
+        JNIEnv *env, jobject thiz, jint deckIndex, jfloat value) {
+    if (DjAudioEngine *e = existingEngine()) e->setFilter(deckIndex, value);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetDeckLoop(
+        JNIEnv *env, jobject thiz, jint deckIndex, jdouble startSeconds, jdouble lengthSeconds) {
+    if (DjAudioEngine *e = existingEngine()) e->setLoop(deckIndex, startSeconds, lengthSeconds);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeClearDeckLoop(
+        JNIEnv *env, jobject thiz, jint deckIndex) {
+    if (DjAudioEngine *e = existingEngine()) e->clearLoop(deckIndex);
+}

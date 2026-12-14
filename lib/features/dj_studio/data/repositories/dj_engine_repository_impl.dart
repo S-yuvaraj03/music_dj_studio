@@ -6,6 +6,7 @@ import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/eq_band.dart';
 import '../../domain/entities/sfx_pad.dart';
 import '../../domain/entities/track_analysis.dart';
 import '../../domain/repositories/dj_engine_repository.dart';
@@ -90,6 +91,38 @@ class DjEngineRepositoryImpl implements DjEngineRepository {
   @override
   Future<Result<void>> setSfxVolume(double volume) =>
       _guarded(() => _native.setSfxGain(volume));
+
+  @override
+  Future<Result<void>> setEqGain(DeckId deck, EqBand band, double gainDb) =>
+      _guarded(() => _native.setEqGain(deck.index, band.index, gainDb));
+
+  @override
+  Future<Result<void>> setEqKill(DeckId deck, EqBand band, bool kill) =>
+      _guarded(() => _native.setEqKill(deck.index, band.index, kill));
+
+  @override
+  Future<Result<void>> setFilter(DeckId deck, double value) =>
+      _guarded(() => _native.setFilter(deck.index, value));
+
+  @override
+  Future<Result<void>> setLoop(DeckId deck, Duration start, Duration length) =>
+      _guarded(() => _native.setLoop(deck.index, start, length));
+
+  @override
+  Future<Result<void>> clearLoop(DeckId deck) =>
+      _guarded(() => _native.clearLoop(deck.index));
+
+  @override
+  Future<Result<Duration>> getPosition(DeckId deck) async {
+    double seconds = 0;
+    final Result<void> result = await _guarded(() async {
+      seconds = await _native.getPositionSeconds(deck.index);
+    });
+    if (result case Error<void>(:final failure)) {
+      return Error<Duration>(failure);
+    }
+    return Success<Duration>(Duration(microseconds: (seconds * 1000000).round()));
+  }
 
   @override
   Future<Result<void>> setCrossfader(double position, CrossfaderCurve curve) =>

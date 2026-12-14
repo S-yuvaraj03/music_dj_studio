@@ -3,7 +3,9 @@ import 'package:equatable/equatable.dart';
 import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
 import '../../domain/entities/deck_id.dart';
+import '../../domain/entities/deck_page.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/eq_band.dart';
 import '../../domain/entities/sfx_pad.dart';
 
 sealed class DjStudioEvent extends Equatable {
@@ -166,6 +168,98 @@ final class DjSfxVolumeChanged extends DjStudioEvent {
 
   @override
   List<Object?> get props => <Object?>[volume];
+}
+
+/// An EQ knob moved; [position] 0..1 (0.5 = flat).
+final class DjEqChanged extends DjStudioEvent {
+  const DjEqChanged({
+    required this.deck,
+    required this.band,
+    required this.position,
+  });
+
+  final DeckId deck;
+  final EqBand band;
+  final double position;
+
+  @override
+  List<Object?> get props => <Object?>[deck, band, position];
+}
+
+/// Toggle the kill switch of one EQ band.
+final class DjEqKillToggled extends DjStudioEvent {
+  const DjEqKillToggled({required this.deck, required this.band});
+
+  final DeckId deck;
+  final EqBand band;
+
+  @override
+  List<Object?> get props => <Object?>[deck, band];
+}
+
+/// The sweep filter moved; [value] -1 (low-pass) .. 0 (off) .. +1 (high-pass).
+final class DjFilterChanged extends DjStudioEvent {
+  const DjFilterChanged({required this.deck, required this.value});
+
+  final DeckId deck;
+  final double value;
+
+  @override
+  List<Object?> get props => <Object?>[deck, value];
+}
+
+/// Switch [deck]'s lower area to [page] (selecting the page that is already
+/// showing goes back to the transport controls).
+final class DjDeckPageSelected extends DjStudioEvent {
+  const DjDeckPageSelected({required this.deck, required this.page});
+
+  final DeckId deck;
+  final DeckPage page;
+
+  @override
+  List<Object?> get props => <Object?>[deck, page];
+}
+
+/// A hot cue pad was pressed (fired on finger-down): sets an empty cue at
+/// the playhead, jumps to a set one, or clears it in clear mode.
+final class DjCuePressed extends DjStudioEvent {
+  const DjCuePressed({required this.deck, required this.slot});
+
+  final DeckId deck;
+  final int slot;
+
+  @override
+  List<Object?> get props => <Object?>[deck, slot];
+}
+
+final class DjCueClearModeToggled extends DjStudioEvent {
+  const DjCueClearModeToggled(this.deck);
+
+  final DeckId deck;
+
+  @override
+  List<Object?> get props => <Object?>[deck];
+}
+
+/// Loop [beats] beats from the playhead (pressing the loop that is already
+/// running leaves it). Needs a tempo.
+final class DjLoopRequested extends DjStudioEvent {
+  const DjLoopRequested({required this.deck, required this.beats});
+
+  final DeckId deck;
+  final double beats;
+
+  @override
+  List<Object?> get props => <Object?>[deck, beats];
+}
+
+final class DjLoopExited extends DjStudioEvent {
+  const DjLoopExited(this.deck);
+
+  final DeckId deck;
+
+  @override
+  List<Object?> get props => <Object?>[deck];
 }
 
 // ---- Dispatched by the bloc itself, from its stream subscriptions. ----

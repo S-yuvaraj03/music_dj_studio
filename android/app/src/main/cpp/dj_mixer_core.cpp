@@ -55,24 +55,55 @@ bool DjMixerCore::loadTrack(int deckIndex, const float *pcmData,
     std::vector<float> resampled = resampleToEngineRate(
             pcmData, sampleCount, channelCount, sourceSampleRate);
 
-    // Tempo analysis - also outside the lock, for the same reason. Costs
-    // roughly 20 ms per 40 s of audio, so the caller should be a
-    // background thread (it is: see MainActivity.kt).
-    const BpmResult analysis = detectBpm(
-            resampled.data(), resampled.size() / kChannelCount, kSampleRate);
+    // Tempo analysis and waveform happen inside, also outside the lock.
+    const bool loaded = loadPreparedTrack(deckIndex, std::move(resampled), 0.0, true, true);
+    if (loaded) {
+        DJ_LOGI("Deck %d: source was %d Hz, %d ch", deckIndex, sourceSampleRate, channelCount);
+    }
+    return loaded;
+}
+
+bool DjMixerCore::loadPreparedTrack(int deckIndex, std::vector<float> &&stereo,
+                                    double startSeconds, bool playNow, bool analyze) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return false;
+    if (stereo.size() < static_cast<size_t>(kChannelCount) ||
+        stereo.size() % static_cast<size_t>(kChannelCount) != 0) {
+        return false;
+    }
+    if (!std::isfinite(startSeconds)) return false;
+
+    const size_t frames = stereo.size() / kChannelCount;
+
+    // Tempo analysis - costs roughly 20 ms per 40 s of audio, so callers
+    // should be on a background thread (they are: see MainActivity.kt) -
+    // and the waveform for the screen, one cheap pass. Both outside the lock.
+    BpmResult analysis;
+    std::vector<float> waveform;
+    if (analyze) {
+        analysis = detectBpm(stereo.data(), frames, kSampleRate);
+        waveform = computeWaveform(stereo.data(), frames, kSampleRate,
+                                   kWaveformBucketsPerSecond);
+    }
+
+    // Where playback begins (stay 2 frames inside the track: interpolation
+    // needs frame idx+1).
+    const double lastFrame = frames >= 2 ? static_cast<double>(frames - 2) : 0.0;
+    const double startFrame = std::clamp(startSeconds * kSampleRate, 0.0, lastFrame);
 
     std::lock_guard<std::mutex> lock(mMutex);
     Deck &deck = mDecks[deckIndex];
-    deck.buffer = std::move(resampled);
-    deck.readPosition = 0.0;
-    deck.isPlaying = true;
+    deck.buffer = std::move(stereo);
+    deck.readPosition = startFrame;
+    deck.isPlaying = playNow;
     // Start at the correct gain and speed immediately - no fade-in or
-    // pitch glide on a fresh track.
+    // pitch glide on a fresh track. (A deck that is loaded paused is silent
+    // until play() fades it in.)
     deck.appliedGain = deck.targetGain();
     deck.appliedRate = deck.targetRate;
-    deck.appliedTransport = 1.0f;
+    deck.appliedTransport = playNow ? 1.0f : 0.0f;
     deck.seekTarget = -1.0;
     deck.analysis = analysis;
+    deck.waveform = std::move(waveform);
     deck.loopActive = false;
     // A new track starts with the EQ / filter chain out of the path; the
     // knob settings themselves are kept.
@@ -84,9 +115,8 @@ bool DjMixerCore::loadTrack(int deckIndex, const float *pcmData,
     deck.backspinDecelerating = false;
     deck.slew = kSlewNormal;
 
-    DJ_LOGI("Deck %d loaded: %zu frames @ engine rate %d Hz (source was %d Hz, %d ch)",
-            deckIndex, deck.totalFrames(), kSampleRate, sourceSampleRate,
-            channelCount);
+    DJ_LOGI("Deck %d loaded: %zu frames @ engine rate %d Hz", deckIndex,
+            deck.totalFrames(), kSampleRate);
     return true;
 }
 
@@ -347,6 +377,26 @@ void DjMixerCore::clearLoop(int deckIndex) {
     mDecks[deckIndex].loopActive = false;
 }
 
+void DjMixerCore::getLevels(double *out) {
+    std::lock_guard<std::mutex> lock(mMutex);
+    // Below -80 dB nothing is visible: report exact zero, so an idle mixer
+    // reads the same every time and the meter channel can stay quiet.
+    auto visible = [](float level) { return level < 1e-4f ? 0.0 : static_cast<double>(level); };
+    for (int d = 0; d < kDeckCount; ++d) {
+        out[2 * d] = visible(mDeckLevel[d][0]);
+        out[2 * d + 1] = visible(mDeckLevel[d][1]);
+    }
+    out[2 * kDeckCount] = visible(mMasterLevel[0]);
+    out[2 * kDeckCount + 1] = visible(mMasterLevel[1]);
+    out[2 * kDeckCount + 2] = mClipHold > 0.0f ? 1.0 : 0.0;
+}
+
+std::vector<float> DjMixerCore::getWaveform(int deckIndex) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return {};
+    std::lock_guard<std::mutex> lock(mMutex);
+    return mDecks[deckIndex].waveform;
+}
+
 void DjMixerCore::getDeckStates(double *out) {
     std::lock_guard<std::mutex> lock(mMutex);
     for (int d = 0; d < kDeckCount; ++d) {
@@ -377,6 +427,9 @@ void DjMixerCore::getTrackAnalysis(int deckIndex, double *out) {
 void DjMixerCore::stopAll() {
     std::lock_guard<std::mutex> lock(mMutex);
     for (auto &voice : mVoices) voice = SfxVoice();
+    for (auto &deckLevel : mDeckLevel) deckLevel[0] = deckLevel[1] = 0.0f;
+    mMasterLevel[0] = mMasterLevel[1] = 0.0f;
+    mClipHold = 0.0f;
     for (auto &deck : mDecks) {
         deck.isPlaying = false;
         deck.buffer.clear();
@@ -384,6 +437,7 @@ void DjMixerCore::stopAll() {
         deck.appliedTransport = 0.0f;
         deck.seekTarget = -1.0;
         deck.analysis = BpmResult();
+        deck.waveform = std::vector<float>();  // frees the memory
         deck.loopActive = false;
         deck.fx.engaged = false;
         deck.fx.wet = 0.0f;
@@ -518,8 +572,11 @@ void DjMixerCore::renderChunk(float *out, int32_t numFrames) {
 
     const auto blockFrames = static_cast<float>(numFrames);
     const float blockSeconds = blockFrames / static_cast<float>(kSampleRate);
+    // How much a meter falls in one block (see kMeterReleaseSeconds).
+    const float meterDecay = std::exp(-blockSeconds / kMeterReleaseSeconds);
 
     for (auto &deck : mDecks) {
+        const auto deckIdx = static_cast<size_t>(&deck - mDecks.data());
         const float targetGain = deck.targetGain();
         const bool seekPending = deck.seekTarget >= 0.0;
 
@@ -534,6 +591,8 @@ void DjMixerCore::renderChunk(float *out, int32_t numFrames) {
             // so resuming starts at the right level and speed, and land a
             // pending seek now - the safe moment, we are silent. A paused
             // deck also forgets a brake / backspin that was in progress.
+            mDeckLevel[deckIdx][0] *= meterDecay;  // silent: the meter just falls
+            mDeckLevel[deckIdx][1] *= meterDecay;
             deck.appliedGain = targetGain;
             deck.glide = Deck::Glide::None;
             deck.backspinDecelerating = false;
@@ -673,7 +732,18 @@ void DjMixerCore::renderChunk(float *out, int32_t numFrames) {
             hitStart = true;
         }
         applyDeckFx(deck, scratch, numFrames, blockSeconds);
-        for (int32_t i = 0; i < numFrames * kChannelCount; ++i) out[i] += scratch[i];
+        float peakLeft = 0.0f;
+        float peakRight = 0.0f;
+        for (int32_t i = 0; i < numFrames; ++i) {
+            const float l = scratch[2 * i];
+            const float r = scratch[2 * i + 1];
+            out[2 * i] += l;
+            out[2 * i + 1] += r;
+            peakLeft = std::max(peakLeft, std::fabs(l));
+            peakRight = std::max(peakRight, std::fabs(r));
+        }
+        mDeckLevel[deckIdx][0] = std::max(peakLeft, mDeckLevel[deckIdx][0] * meterDecay);
+        mDeckLevel[deckIdx][1] = std::max(peakRight, mDeckLevel[deckIdx][1] * meterDecay);
         deck.appliedGain = targetGain;
         deck.appliedRate = blockEndRate;
         deck.appliedTransport = targetTransport;
@@ -762,6 +832,24 @@ void DjMixerCore::renderChunk(float *out, int32_t numFrames) {
             }
         }
         mAppliedSfxGain = mSfxGain;
+    }
+
+    // Master meter: measured BEFORE the safety clamp below, so a mix that
+    // is too hot shows as above 1.0 instead of being hidden by the limiter.
+    {
+        float peakLeft = 0.0f;
+        float peakRight = 0.0f;
+        for (int32_t i = 0; i < numFrames; ++i) {
+            peakLeft = std::max(peakLeft, std::fabs(out[2 * i]));
+            peakRight = std::max(peakRight, std::fabs(out[2 * i + 1]));
+        }
+        mMasterLevel[0] = std::max(peakLeft, mMasterLevel[0] * meterDecay);
+        mMasterLevel[1] = std::max(peakRight, mMasterLevel[1] * meterDecay);
+        if (std::max(peakLeft, peakRight) > 1.0f) {
+            mClipHold = kClipHoldSeconds;
+        } else {
+            mClipHold = std::max(0.0f, mClipHold - blockSeconds);
+        }
     }
 
     // Safety clamp - prevents harsh digital clipping if both decks are

@@ -55,5 +55,14 @@ object DjNativeEngine {
     /// Loop [lengthSeconds] of the track from [startSeconds] (track time).
     external fun nativeSetDeckLoop(deckIndex: Int, startSeconds: Double, lengthSeconds: Double)
     external fun nativeClearDeckLoop(deckIndex: Int)
+
+    /// The shape of the track on [deckIndex] for drawing: interleaved
+    /// [peak, rms] per 20 ms bucket. Empty for an empty deck.
+    external fun nativeGetWaveform(deckIndex: Int): FloatArray
+
+    /// Peak levels for the meters: [deck A L, R, deck B L, R, master L, R,
+    /// clip flag]. Deck levels are after EQ / volume / crossfader; the master
+    /// is before the limiter, so it can exceed 1.0.
+    external fun nativeGetLevels(): DoubleArray
     external fun nativeStop()
 }

@@ -184,3 +184,28 @@ Java_com_example_music_1dj_1studio_DjNativeEngine_nativeClearDeckLoop(
         JNIEnv *env, jobject thiz, jint deckIndex) {
     if (DjAudioEngine *e = existingEngine()) e->clearLoop(deckIndex);
 }
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeGetWaveform(
+        JNIEnv *env, jobject thiz, jint deckIndex) {
+    const std::vector<float> waveform = ensureEngine()->getWaveform(deckIndex);
+    const auto length = static_cast<jsize>(waveform.size());
+    jfloatArray result = env->NewFloatArray(length);
+    if (result != nullptr && length > 0) {
+        env->SetFloatArrayRegion(result, 0, length, waveform.data());
+    }
+    return result;
+}
+
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeGetLevels(
+        JNIEnv *env, jobject thiz) {
+    constexpr int kCount = DjMixerCore::kLevelValueCount;
+    double values[kCount];
+    ensureEngine()->getLevels(values);
+    jdoubleArray result = env->NewDoubleArray(kCount);
+    if (result != nullptr) {
+        env->SetDoubleArrayRegion(result, 0, kCount, values);
+    }
+    return result;
+}

@@ -14,4 +14,11 @@ abstract final class DjLimits {
   /// wind down.
   static const Duration brakeDuration = Duration(milliseconds: 1200);
   static const Duration backspinDuration = Duration(milliseconds: 1000);
+
+  /// Waveform resolution: buckets per second of track. Must match
+  /// kWaveformBucketsPerSecond in dj_mixer_core.h.
+  static const int waveformBucketsPerSecond = 50;
+
+  /// How much of the track the zoomed waveform shows at once.
+  static const double waveformWindowSeconds = 8;
 }

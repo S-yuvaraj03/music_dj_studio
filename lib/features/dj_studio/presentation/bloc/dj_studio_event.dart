@@ -262,6 +262,17 @@ final class DjLoopExited extends DjStudioEvent {
   List<Object?> get props => <Object?>[deck];
 }
 
+/// Switch [deck]'s waveform between the whole track and the zoomed,
+/// scrolling view.
+final class DjWaveformZoomToggled extends DjStudioEvent {
+  const DjWaveformZoomToggled(this.deck);
+
+  final DeckId deck;
+
+  @override
+  List<Object?> get props => <Object?>[deck];
+}
+
 // ---- Dispatched by the bloc itself, from its stream subscriptions. ----
 
 final class DjDeckStatesReceived extends DjStudioEvent {

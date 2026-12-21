@@ -30,6 +30,7 @@ import '../domain/usecases/set_sfx_volume_usecase.dart';
 import '../domain/usecases/stop_sfx_usecase.dart';
 import '../domain/usecases/trigger_sfx_pad_usecase.dart';
 import '../domain/usecases/set_screen_awake_usecase.dart';
+import '../presentation/bloc/dj_meters_cubit.dart';
 import '../presentation/bloc/dj_studio_bloc.dart';
 
 void registerDjStudioDependencies(GetIt getIt) {
@@ -111,6 +112,9 @@ void registerDjStudioDependencies(GetIt getIt) {
     )
     ..registerLazySingleton<GetDeckPositionUseCase>(
       () => GetDeckPositionUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerFactory<DjMetersCubit>(
+      () => DjMetersCubit(getIt<DjEngineRepository>()),
     )
     // Factory, not singleton: every time the workspace opens it gets a
     // fresh bloc, and closing the workspace closes the bloc (which stops

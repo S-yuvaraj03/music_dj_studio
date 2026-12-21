@@ -26,6 +26,9 @@ class DjDeckViewState extends Equatable {
     this.cues = const HotCues(),
     this.loopBeats,
     this.cueClearMode = false,
+    this.waveformZoomed = false,
+    this.loopStart,
+    this.loopLength,
   });
 
   final Track? track;
@@ -63,6 +66,14 @@ class DjDeckViewState extends Equatable {
   /// While on, tapping a cue pad clears it instead of triggering it.
   final bool cueClearMode;
 
+  /// Whether the waveform shows the scrolling zoomed view instead of the whole track.
+  final bool waveformZoomed;
+
+  /// Where the loop the user last asked for starts, and how long it is (track
+  /// time), for drawing it on the waveform.
+  final Duration? loopStart;
+  final Duration? loopLength;
+
   bool get hasTrack => track != null;
   Duration get position => engine?.position ?? Duration.zero;
   Duration get duration => engine?.duration ?? Duration.zero;
@@ -98,6 +109,9 @@ class DjDeckViewState extends Equatable {
     HotCues? cues,
     double? loopBeats,
     bool? cueClearMode,
+    bool? waveformZoomed,
+    Duration? loopStart,
+    Duration? loopLength,
   }) {
     return DjDeckViewState(
       track: track ?? this.track,
@@ -113,6 +127,9 @@ class DjDeckViewState extends Equatable {
       cues: cues ?? this.cues,
       loopBeats: loopBeats ?? this.loopBeats,
       cueClearMode: cueClearMode ?? this.cueClearMode,
+      waveformZoomed: waveformZoomed ?? this.waveformZoomed,
+      loopStart: loopStart ?? this.loopStart,
+      loopLength: loopLength ?? this.loopLength,
     );
   }
 
@@ -132,6 +149,9 @@ class DjDeckViewState extends Equatable {
         cues,
         loopBeats,
         cueClearMode,
+        waveformZoomed,
+        loopStart,
+        loopLength,
       ];
 }
 

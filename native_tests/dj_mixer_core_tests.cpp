@@ -1115,6 +1115,184 @@ int main() {
         CHECK(finite && stateOf(e, 0).pos < 0.26, "a loop starting at 0:00 works (hard wrap: there is nothing earlier to blend with)");
     }
 
+    std::printf("\n=== new in 11b: the waveform a deck keeps for the screen ===\n");
+    {
+        DjMixerCore e;
+        CHECK(e.getWaveform(0).empty() && e.getWaveform(1).empty() && e.getWaveform(9).empty() && e.getWaveform(-1).empty(),
+              "an empty deck (or a bad deck index) has no waveform");
+        auto src = sineHz(6 * kSr, 100.0, 0.5);
+        e.loadTrack(0, src.data(), src.size(), kSr, 2);
+        const auto w = e.getWaveform(0);
+        CHECK(w.size() == 300 * 2 && DjMixerCore::kWaveformBucketsPerSecond == 50, "a 6 s track -> 300 buckets at 50 per second");
+        CHECK(std::fabs(w[2 * 100] - 0.5f) < 0.002f && std::fabs(w[2 * 100 + 1] - 0.5f / std::sqrt(2.0f)) < 0.003f, "...holding the track's real peak and rms");
+        CHECK(e.getWaveform(1).empty(), "the other deck is still empty");
+        e.loadTrack(0, sineHz(2 * kSr, 100.0, 0.25).data(), 2 * kSr * 2, kSr, 2);
+        CHECK(e.getWaveform(0).size() == 100 * 2, "loading another track replaces the waveform");
+        e.stopAll();
+        CHECK(e.getWaveform(0).empty(), "stopAll clears it");
+    }
+    {   // resampled sources: the waveform is of what plays (48 kHz), so its length is in track seconds
+        DjMixerCore e;
+        std::vector<float> mono(static_cast<size_t>(24000) * 4);
+        for (size_t i = 0; i < mono.size(); ++i) mono[i] = static_cast<float>(0.4 * std::sin(2.0 * M_PI * 220.0 * static_cast<double>(i) / 24000.0));
+        e.loadTrack(0, mono.data(), mono.size(), 24000, 1);
+        const auto w = e.getWaveform(0);
+        CHECK(w.size() == 200 * 2 && std::fabs(w[2 * 50] - 0.4f) < 0.005f, "a 4 s mono 24 kHz track -> 200 buckets, peak 0.4 (length is in TRACK seconds)");
+    }
+
+    std::printf("\n=== new in 11c: level meters ===\n");
+    auto levels = [](DjMixerCore &e) {
+        std::array<double, DjMixerCore::kLevelValueCount> v{};
+        e.getLevels(v.data());
+        return v;
+    };
+    {
+        DjMixerCore e;
+        for (int i = 0; i < 5; ++i) pull(e);
+        const auto v = levels(e);
+        bool zero = true;
+        for (double x : v) if (x != 0.0) zero = false;
+        CHECK(zero && DjMixerCore::kLevelValueCount == 7, "an idle engine reads all zeros (7 values)");
+    }
+    {   // a steady signal reads its true level, per deck and in the master
+        DjMixerCore e;
+        auto dc = makeDc(10 * kSr, 0.5f);
+        e.loadTrack(0, dc.data(), dc.size(), kSr, 2);
+        for (int i = 0; i < 20; ++i) pull(e);
+        const auto v = levels(e);
+        CHECK(std::fabs(v[0] - 0.5) < 1e-6 && std::fabs(v[1] - 0.5) < 1e-6 && v[2] == 0.0 && v[3] == 0.0 &&
+              std::fabs(v[4] - 0.5) < 1e-6 && std::fabs(v[5] - 0.5) < 1e-6 && v[6] == 0.0,
+              "deck 0 at 0.5: its meter reads 0.5 in both channels, deck 1 reads 0, the master reads 0.5, no clip");
+    }
+    {   // each channel is metered separately
+        DjMixerCore e;
+        std::vector<float> st(static_cast<size_t>(10) * kSr * 2);
+        for (size_t i = 0; i < st.size() / 2; ++i) { st[2 * i] = 0.2f; st[2 * i + 1] = 0.8f; }
+        e.loadTrack(1, st.data(), st.size(), kSr, 2);
+        for (int i = 0; i < 20; ++i) pull(e);
+        const auto v = levels(e);
+        CHECK(std::fabs(v[2] - 0.2) < 1e-6 && std::fabs(v[3] - 0.8) < 1e-6 && std::fabs(v[4] - 0.2) < 1e-6 && std::fabs(v[5] - 0.8) < 1e-6,
+              "left 0.2 / right 0.8 on deck 1: the two channels read separately");
+    }
+    {   // post-fader: volume and the crossfader
+        DjMixerCore e;
+        auto dc = makeDc(10 * kSr, 0.5f);
+        e.loadTrack(0, dc.data(), dc.size(), kSr, 2);
+        e.setGain(0, 0.5f);
+        for (int i = 0; i < 700; ++i) pull(e);  // a peak meter falls slowly: let the old, higher peak die away
+        CHECK(std::fabs(levels(e)[0] - 0.25) < 1e-4, "deck volume 0.5: the meter reads 0.25 (it is measured after the fader)");
+        e.setGain(0, 1.0f);
+        e.setCrossfader(1.0f, DjMixerCore::kCurveLinear);  // hard to deck B: deck A is silent in the mix
+        for (int i = 0; i < 900; ++i) pull(e);
+        const auto v = levels(e);
+        CHECK(v[0] < 0.001 && v[4] < 0.001, "crossfaded all the way out: deck A's meter and the master fall to nothing");
+    }
+    {   // the fall-back: 0.5 s time constant
+        DjMixerCore e;
+        auto dc = makeDc(10 * kSr, 0.5f);
+        e.loadTrack(0, dc.data(), dc.size(), kSr, 2);
+        for (int i = 0; i < 20; ++i) pull(e);
+        e.pause(0);
+        pull(e);
+        const double start = levels(e)[0];
+        for (int i = 0; i < 94; ++i) pull(e);  // about 0.5 s
+        const double after = levels(e)[0];
+        CHECK(start > 0.45 && std::fabs(after / start - std::exp(-1.0)) < 0.06, "after the deck stops, the meter falls to about 37% in 0.5 s");
+        for (int i = 0; i < 500; ++i) pull(e);
+        CHECK(levels(e)[0] < 0.005, "...and is down to nothing a few seconds later");
+    }
+    {   // clipping: two loud decks sum past 1.0, the limiter hides it, the meter does not
+        DjMixerCore e;
+        auto dc = makeDc(10 * kSr, 0.8f);
+        e.loadTrack(0, dc.data(), dc.size(), kSr, 2);
+        e.loadTrack(1, dc.data(), dc.size(), kSr, 2);
+        for (int i = 0; i < 20; ++i) pull(e);
+        const auto out = pull(e);
+        const auto v = levels(e);
+        float outPeak = 0;
+        for (float x : out) outPeak = std::max(outPeak, std::fabs(x));
+        CHECK(outPeak <= 1.0f && std::fabs(v[4] - 1.6) < 1e-4 && v[6] == 1.0,
+              "two decks at 0.8: the output is limited to 1.0, but the master meter reads the true 1.6 and the clip flag is lit");
+        e.pause(0); e.pause(1);
+        for (int i = 0; i < 100; ++i) pull(e);  // about 0.53 s
+        CHECK(levels(e)[6] == 1.0, "the clip flag stays lit for a moment after the peak (half a second later: still on)");
+        for (int i = 0; i < 120; ++i) pull(e);  // about 1.17 s after
+        CHECK(levels(e)[6] == 0.0, "...and goes out after a second");
+    }
+    {   // sound effects are in the master but belong to no deck
+        DjMixerCore e;
+        e.prepareSfxPads();
+        e.triggerSfxPad(sfx::kLaser);
+        for (int i = 0; i < 4; ++i) pull(e);
+        const auto v = levels(e);
+        CHECK(v[0] == 0.0 && v[2] == 0.0 && v[4] > 0.1, "a sound effect shows on the master meter and on neither deck's");
+    }
+    {   // the meter sees the EQ
+        DjMixerCore e;
+        auto bass = sineHz(10 * kSr, 60.0, 0.5);
+        e.loadTrack(0, bass.data(), bass.size(), kSr, 2);
+        for (int i = 0; i < 20; ++i) pull(e);
+        const double before = levels(e)[0];
+        e.setEqKill(0, DjMixerCore::kEqLow, true);
+        for (int i = 0; i < 700; ++i) pull(e);
+        CHECK(before > 0.45 && levels(e)[0] < 0.02, "killing the bass on a bass tone: the deck meter drops to nothing (it is measured after the EQ)");
+    }
+    {   // reset, and block size must not matter
+        DjMixerCore e;
+        auto dc = makeDc(10 * kSr, 0.5f);
+        e.loadTrack(0, dc.data(), dc.size(), kSr, 2);
+        for (int i = 0; i < 20; ++i) pull(e);
+        e.stopAll();
+        const auto v = levels(e);
+        bool zero = true;
+        for (double x : v) if (x != 0.0) zero = false;
+        CHECK(zero, "stopAll resets every meter");
+        DjMixerCore big;
+        big.loadTrack(0, dc.data(), dc.size(), kSr, 2);
+        std::vector<float> buffer(4096 * 2);
+        big.render(buffer.data(), 4096);
+        CHECK(std::fabs(levels(big)[0] - 0.5) < 1e-6, "a 4096-frame render (several internal chunks) reads the same level");
+    }
+
+    std::printf("\n=== new for the mix renderer: loadPreparedTrack ===\n");
+    {
+        DjMixerCore e;
+        auto src = sineHz(6 * kSr, 100.0, 0.5);
+        std::vector<float> copy = src;
+        CHECK(e.loadPreparedTrack(0, std::move(copy), 2.0, true, false) && copy.empty(), "it takes the audio over (the caller's vector is left empty - no copy)");
+        CHECK(std::fabs(stateOf(e, 0).pos - 2.0) < 1e-9 && stateOf(e, 0).playing == 1.0, "...starts at 2.0 s and is playing");
+        const auto o = pull(e);
+        double err = 0;
+        for (int f = 0; f < kBlock; ++f) err = std::max(err, static_cast<double>(std::fabs(o[2 * f] - src[2 * (2 * kSr + f)])));
+        CHECK(err < 1e-6, "...and the very first block is the song from 2.0 s at full level (no fade-in, no glide)");
+        double a[DjMixerCore::kAnalysisValuesPerDeck];
+        e.getTrackAnalysis(0, a);
+        CHECK(a[0] == 0.0 && e.getWaveform(0).empty(), "analyze = false: no tempo analysis and no waveform were computed");
+    }
+    {
+        DjMixerCore e;
+        auto src = sineHz(6 * kSr, 100.0, 0.5);
+        e.loadPreparedTrack(1, std::vector<float>(src), 1.0, false, false);
+        for (int i = 0; i < 4; ++i) CHECK(allZero(pull(e)) || i > 0, "loaded paused: silent");
+        CHECK(stateOf(e, 1).playing == 0.0 && std::fabs(stateOf(e, 1).pos - 1.0) < 1e-9, "...parked at 1.0 s, not playing");
+        e.play(1);
+        for (int i = 0; i < 10; ++i) pull(e);
+        CHECK(stateOf(e, 1).pos > 1.0, "play() then runs it from there");
+    }
+    {
+        DjMixerCore e;
+        auto src = sineHz(2 * kSr, 100.0, 0.5);
+        CHECK(!e.loadPreparedTrack(5, std::vector<float>(src), 0.0, true, false), "a bad deck index is refused");
+        CHECK(!e.loadPreparedTrack(0, std::vector<float>(), 0.0, true, false), "an empty buffer is refused");
+        CHECK(!e.loadPreparedTrack(0, std::vector<float>(3, 0.1f), 0.0, true, false), "an odd-length (not whole stereo frames) buffer is refused");
+        CHECK(!e.loadPreparedTrack(0, std::vector<float>(src), std::nanf(""), true, false), "a NaN start is refused");
+        CHECK(stateOf(e, 0).dur == 0.0, "...and none of those loaded anything");
+        CHECK(e.loadPreparedTrack(0, std::vector<float>(src), 999.0, false, false) && stateOf(e, 0).pos < 2.0 && stateOf(e, 0).pos > 1.99, "a start past the end is clamped to just inside the track");
+        CHECK(e.loadPreparedTrack(0, std::vector<float>(src), -5.0, false, false) && stateOf(e, 0).pos == 0.0, "a negative start is clamped to the beginning");
+        CHECK(e.loadPreparedTrack(0, std::vector<float>(src), 0.0, true, true), "analyze = true still works through this path");
+        CHECK(e.getWaveform(0).size() == 100 * 2, "...and fills in the waveform");
+    }
+
     std::printf("\n%s (%d failure%s)\n", g_failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED",
                 g_failures, g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;

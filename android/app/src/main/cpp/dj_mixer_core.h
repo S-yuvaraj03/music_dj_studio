@@ -9,6 +9,7 @@
 #include "bpm_detector.h"
 #include "sfx_synth.h"
 #include "dj_filters.h"
+#include "waveform.h"
 
 /// The platform-neutral heart of the DJ engine: two decks, resampling to
 /// one engine rate, per-block gain / rate / transport ramps, crossfader,
@@ -106,12 +107,36 @@ public:
     // Shortest loop that is accepted (20 ms).
     static constexpr int kMinLoopFrames = 960;
 
+    // --- waveform ---
+    // Resolution of the waveform computed when a track loads (20 ms per
+    // bucket). Must match DjLimits.waveformBucketsPerSecond in Dart.
+    static constexpr int kWaveformBucketsPerSecond = 50;
+
+    // --- level meters ---
+    // Values written by getLevels(): per deck [left, right] peak level, then
+    // the master [left, right] peak level, then the clip flag.
+    static constexpr int kLevelValueCount = 7;
+    // A peak meter jumps up instantly and falls back with this time
+    // constant (a fall of about 8.7 dB per half second).
+    static constexpr float kMeterReleaseSeconds = 0.5f;
+    // The clip flag stays lit this long after the master last exceeded 1.0.
+    static constexpr float kClipHoldSeconds = 1.0f;
+
     /// Resamples [pcmData] (interleaved float at [sourceSampleRate] /
     /// [channelCount]) to the engine format and starts it playing on deck
     /// [deckIndex]. Returns false - changing nothing - for a bad deck
     /// index or input the resampler cannot make sense of.
     bool loadTrack(int deckIndex, const float *pcmData, size_t sampleCount,
                    int32_t sourceSampleRate, int32_t channelCount);
+
+    /// Like loadTrack, for audio that is ALREADY in the engine format
+    /// (interleaved stereo at kSampleRate): takes ownership instead of
+    /// copying, starts at [startSeconds], and either plays at once or sits
+    /// paused. [analyze] false skips the tempo and waveform analysis (the
+    /// offline mix renderer does not need them). Returns false for a bad
+    /// deck index, an empty or odd-length buffer, or a non-finite start.
+    bool loadPreparedTrack(int deckIndex, std::vector<float> &&stereoAtEngineRate,
+                           double startSeconds, bool playNow, bool analyze);
 
     void play(int deckIndex);
     void pause(int deckIndex);
@@ -196,6 +221,21 @@ public:
     /// (Seeking to a point outside the loop does the same.)
     void clearLoop(int deckIndex);
 
+    /// The shape of the track on [deckIndex], computed when it loaded:
+    /// interleaved [peak, rms] per bucket at kWaveformBucketsPerSecond (see
+    /// waveform.h). Empty for an empty deck or a bad index. Returns a copy.
+    std::vector<float> getWaveform(int deckIndex);
+
+    /// Peak levels for the meters (see kLevelValueCount):
+    ///   [0] deck A left, [1] deck A right, [2] deck B left, [3] deck B right,
+    ///   [4] master left, [5] master right, [6] 1.0 while clipping.
+    /// Deck levels are what each deck contributes to the mix (after its
+    /// EQ, filter, volume and the crossfader). The master level is measured
+    /// BEFORE the safety limiter, so it can exceed 1.0 - that is clipping.
+    /// Levels rise instantly and fall with kMeterReleaseSeconds, so a peak
+    /// between two reads is never missed.
+    void getLevels(double *out);
+
     /// Per deck, writes kStateValuesPerDeck doubles into [out]:
     ///   [0] position in seconds, [1] duration in seconds,
     ///   [2] 1.0 if playing (the requested state), else 0.0,
@@ -263,6 +303,9 @@ private:
         double loopStart = 0.0;
         double loopEnd = 0.0;
 
+        // Waveform for drawing, computed on load (see waveform.h).
+        std::vector<float> waveform;
+
         // Per-deck EQ and sweep filter.
         struct Fx {
             // Three-band crossover: each 4th-order Linkwitz-Riley split is
@@ -293,6 +336,11 @@ private:
     std::mutex mMutex;
     std::array<Deck, kDeckCount> mDecks;
     std::array<float, kMaxRenderFrames * kChannelCount> mScratch{};
+
+    // Meter state (see getLevels).
+    float mDeckLevel[kDeckCount][2] = {};
+    float mMasterLevel[2] = {0.0f, 0.0f};
+    float mClipHold = 0.0f;
 
     // Sound-effect pads: synthesized buffers plus a pool of playing voices.
     struct SfxVoice {

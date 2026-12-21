@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 
 import '../../../../core/error/failures.dart';
@@ -6,9 +8,12 @@ import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/dj_levels.dart';
+import '../../domain/entities/dj_limits.dart';
 import '../../domain/entities/eq_band.dart';
 import '../../domain/entities/sfx_pad.dart';
 import '../../domain/entities/track_analysis.dart';
+import '../../domain/entities/waveform_data.dart';
 import '../../domain/repositories/dj_engine_repository.dart';
 import '../datasources/native_dj_engine_datasource.dart';
 
@@ -19,6 +24,9 @@ class DjEngineRepositoryImpl implements DjEngineRepository {
 
   @override
   Stream<List<DjDeckState>> get deckStates => _native.deckStates();
+
+  @override
+  Stream<DjLevels> get levels => _native.levels();
 
   @override
   Future<Result<TrackAnalysis>> loadTrack(DeckId deck, Track track) async {
@@ -35,6 +43,7 @@ class DjEngineRepositoryImpl implements DjEngineRepository {
         NativeChannelFailure('The audio engine could not play this track.'),
       );
     }
+    final Float32List? shape = reply.waveform;
     return Success<TrackAnalysis>(
       TrackAnalysis(
         bpm: reply.bpm,
@@ -42,6 +51,12 @@ class DjEngineRepositoryImpl implements DjEngineRepository {
         firstBeat: Duration(
           milliseconds: (reply.firstBeatSeconds * 1000).round(),
         ),
+        waveform: shape == null || shape.isEmpty
+            ? null
+            : WaveformData(
+                values: shape,
+                bucketsPerSecond: DjLimits.waveformBucketsPerSecond,
+              ),
       ),
     );
   }

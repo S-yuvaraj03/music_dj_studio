@@ -121,6 +121,7 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     on<DjCueClearModeToggled>(_onCueClearModeToggled);
     on<DjLoopRequested>(_onLoopRequested);
     on<DjLoopExited>(_onLoopExited);
+    on<DjWaveformZoomToggled>(_onWaveformZoomToggled);
     on<DjFailureAcknowledged>(_onFailureAcknowledged);
     on<DjDeckStatesReceived>(_onDeckStatesReceived);
     on<DjMainPlayerStarted>(_onMainPlayerStarted);
@@ -613,7 +614,11 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
         emit(
           state.withDeck(
             event.deck,
-            state.deck(event.deck).copyWith(loopBeats: event.beats),
+            state.deck(event.deck).copyWith(
+                  loopBeats: event.beats,
+                  loopStart: data,
+                  loopLength: length,
+                ),
           ),
         );
         _emitIfFailed(
@@ -625,6 +630,19 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
       case Error<Duration>(:final failure):
         emit(state.copyWith(failure: failure));
     }
+  }
+
+  void _onWaveformZoomToggled(
+    DjWaveformZoomToggled event,
+    Emitter<DjStudioState> emit,
+  ) {
+    final DjDeckViewState deck = state.deck(event.deck);
+    emit(
+      state.withDeck(
+        event.deck,
+        deck.copyWith(waveformZoomed: !deck.waveformZoomed),
+      ),
+    );
   }
 
   Future<void> _onLoopExited(

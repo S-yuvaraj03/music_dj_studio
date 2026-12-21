@@ -1,13 +1,17 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 
 import '../../domain/entities/crossfader_curve.dart';
 import '../../domain/entities/dj_deck_state.dart';
+import '../../domain/entities/dj_levels.dart';
 
 /// Channel names - must match MainActivity.kt exactly. The method channel
 /// keeps its Phase 10a "test" name: renaming it would mean touching the
 /// native side for no functional gain.
 const String djEngineMethodChannelName = 'com.musicdjstudio/dj_engine_test';
 const String djEngineEventChannelName = 'com.musicdjstudio/dj_engine_events';
+const String djEngineMeterChannelName = 'com.musicdjstudio/dj_engine_meters';
 
 /// What the native side answers when a track is loaded.
 typedef NativeLoadResult = ({
@@ -15,6 +19,7 @@ typedef NativeLoadResult = ({
   double bpm,
   double bpmConfidence,
   double firstBeatSeconds,
+  Float32List? waveform,
 });
 
 /// The only class that talks to the native Oboe/C++ DJ engine.
@@ -24,6 +29,25 @@ class NativeDjEngineDataSource {
   static const MethodChannel _channel =
       MethodChannel(djEngineMethodChannelName);
   static const EventChannel _events = EventChannel(djEngineEventChannelName);
+  static const EventChannel _meterEvents =
+      EventChannel(djEngineMeterChannelName);
+
+  // Shared for the same reason as _deckStates below: one platform listen.
+  static final Stream<DjLevels> _levels =
+      _meterEvents.receiveBroadcastStream().map(_parseLevels);
+
+  /// [raw] is 7 numbers: deck A left/right, deck B left/right, master
+  /// left/right, clip flag (see getLevels in dj_mixer_core.h).
+  static DjLevels _parseLevels(dynamic raw) {
+    final List<dynamic> v = raw as List<dynamic>;
+    double at(int index) => (v[index] as num).toDouble();
+    return DjLevels(
+      deckA: StereoLevel(at(0), at(1)),
+      deckB: StereoLevel(at(2), at(3)),
+      master: StereoLevel(at(4), at(5)),
+      isClipping: at(6) > 0.5,
+    );
+  }
 
   // ONE shared broadcast stream for the whole app. On Android a second
   // platform listen on the same EventChannel REPLACES the first, so every
@@ -50,6 +74,8 @@ class NativeDjEngineDataSource {
   static Duration _secondsToDuration(double seconds) =>
       Duration(milliseconds: (seconds * 1000).round());
 
+  Stream<DjLevels> levels() => _levels;
+
   Stream<List<DjDeckState>> deckStates() => _deckStates;
 
   /// Decodes [filePath] (background thread, native side), starts it on
@@ -67,6 +93,7 @@ class NativeDjEngineDataSource {
       bpmConfidence: (reply?['bpmConfidence'] as num?)?.toDouble() ?? 0.0,
       firstBeatSeconds:
           (reply?['firstBeatSeconds'] as num?)?.toDouble() ?? 0.0,
+      waveform: reply?['waveform'] as Float32List?,
     );
   }
 

@@ -37,7 +37,7 @@ int main() {
     core.prepareSfxPads();
     for (int i = 0; i < 30000; ++i) {
         const int deck = i % 2;
-        switch (i % 22) {
+        switch (i % 23) {
             case 0: core.play(deck); break;
             case 1: core.pause(deck); break;
             case 2: core.seek(deck, (i % 100) / 50.0); break;
@@ -59,6 +59,7 @@ int main() {
             case 19: core.setLoop(deck, (i % 90) / 50.0, 0.05 + (i % 40) / 40.0); break;
             case 20: core.clearLoop(deck); break;
             case 21: if (i % 200 == 21) core.setLoop(deck, 0.0, 0.3); break;
+            case 22: { double v[DjMixerCore::kLevelValueCount]; core.getLevels(v); break; }
             default: break;
         }
     }

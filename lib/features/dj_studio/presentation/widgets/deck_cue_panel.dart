@@ -6,7 +6,7 @@ import '../../domain/entities/hot_cues.dart';
 import '../bloc/dj_studio_bloc.dart';
 import '../bloc/dj_studio_event.dart';
 import '../bloc/dj_studio_state.dart';
-import 'deck_seek_bar.dart';
+import 'deck_waveform.dart';
 
 const List<double> _loopBeats = <double>[0.5, 1, 2, 4, 8];
 
@@ -27,12 +27,7 @@ class DeckCuePanel extends StatelessWidget {
 
     return Column(
       children: <Widget>[
-        DeckSeekBar(
-          position: view.position,
-          duration: view.duration,
-          onSeek: (Duration target) =>
-              bloc.add(DjSeekRequested(deck: deck, position: target)),
-        ),
+        DeckWaveform(deck: deck, view: view),
         Row(
           children: <Widget>[
             for (int slot = 0; slot < HotCues.slotCount; ++slot)

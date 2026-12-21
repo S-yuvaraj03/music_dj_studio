@@ -7,11 +7,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../domain/entities/deck_id.dart';
+import '../bloc/dj_meters_cubit.dart';
 import '../bloc/dj_studio_bloc.dart';
 import '../bloc/dj_studio_event.dart';
 import '../bloc/dj_studio_state.dart';
 import '../widgets/crossfader_panel.dart';
+import '../widgets/deck_meter.dart';
 import '../widgets/deck_panel.dart';
+import '../widgets/master_meter.dart';
 import '../widgets/sfx_panel.dart';
 
 /// The full-screen DJ workspace: two decks and a crossfader, landscape
@@ -46,8 +49,15 @@ class _DjWorkspaceScreenState extends State<DjWorkspaceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<DjStudioBloc>(
-      create: (_) => getIt<DjStudioBloc>()..add(const DjStudioStarted()),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<DjStudioBloc>(
+          create: (_) => getIt<DjStudioBloc>()..add(const DjStudioStarted()),
+        ),
+        BlocProvider<DjMetersCubit>(
+          create: (_) => getIt<DjMetersCubit>(),
+        ),
+      ],
       child: const _WorkspaceView(),
     );
   }
@@ -81,7 +91,17 @@ class _WorkspaceView extends StatelessWidget {
                 padding: EdgeInsets.all(AppConstants.spacingSm),
                 child: Row(
                   children: <Widget>[
-                    Expanded(flex: 4, child: DeckPanel(deck: DeckId.a)),
+                    Expanded(
+                      flex: 4,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          DeckMeter(deck: DeckId.a),
+                          SizedBox(width: 4),
+                          Expanded(child: DeckPanel(deck: DeckId.a)),
+                        ],
+                      ),
+                    ),
                     SizedBox(width: AppConstants.spacingSm),
                     Expanded(
                       flex: 3,
@@ -90,6 +110,8 @@ class _WorkspaceView extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
+                              MasterMeter(),
+                              SizedBox(height: 4),
                               CrossfaderPanel(),
                               SizedBox(height: AppConstants.spacingSm),
                               SfxPanel(),
@@ -99,7 +121,17 @@ class _WorkspaceView extends StatelessWidget {
                       ),
                     ),
                     SizedBox(width: AppConstants.spacingSm),
-                    Expanded(flex: 4, child: DeckPanel(deck: DeckId.b)),
+                    Expanded(
+                      flex: 4,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Expanded(child: DeckPanel(deck: DeckId.b)),
+                          SizedBox(width: 4),
+                          DeckMeter(deck: DeckId.b),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               );

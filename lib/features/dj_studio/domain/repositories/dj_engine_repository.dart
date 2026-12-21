@@ -3,6 +3,7 @@ import '../../../library/domain/entities/track.dart';
 import '../entities/crossfader_curve.dart';
 import '../entities/deck_id.dart';
 import '../entities/dj_deck_state.dart';
+import '../entities/dj_levels.dart';
 import '../entities/eq_band.dart';
 import '../entities/sfx_pad.dart';
 import '../entities/track_analysis.dart';
@@ -13,6 +14,10 @@ abstract interface class DjEngineRepository {
   /// Live position / duration / play state of both decks, pushed by the
   /// engine (about 10x a second, and only when something changed).
   Stream<List<DjDeckState>> get deckStates;
+
+  /// The level meters' readings, about 30 times a second while someone
+  /// listens.
+  Stream<DjLevels> get levels;
 
   /// Decodes [track] and starts playing it on [deck]; returns its tempo
   /// analysis.

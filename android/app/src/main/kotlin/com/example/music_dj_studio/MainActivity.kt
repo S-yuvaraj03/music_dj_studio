@@ -34,8 +34,10 @@ private const val PLAYER_EVENT_CHANNEL = "com.musicdjstudio/player_events"
 private const val EQUALIZER_METHOD_CHANNEL = "com.musicdjstudio/equalizer"
 private const val DJ_ENGINE_TEST_CHANNEL = "com.musicdjstudio/dj_engine_test"
 private const val DJ_ENGINE_EVENT_CHANNEL = "com.musicdjstudio/dj_engine_events"
-private const val DJ_STATE_TICK_MS = 100L
+private const val DJ_STATE_TICK_MS = 50L
 private const val DJ_VALUES_PER_DECK = 5
+private const val DJ_ENGINE_METER_CHANNEL = "com.musicdjstudio/dj_engine_meters"
+private const val DJ_METER_TICK_MS = 33L
 
 /// How often progress ticks are pushed to Dart while playing.
 private const val PROGRESS_TICK_MS = 500L
@@ -51,6 +53,22 @@ class MainActivity : FlutterActivity() {
     // Day 10 Phase 10f: live DJ deck state (position / duration / playing)
     // pushed to Dart ~10x/second while a listener is attached - and only
     // when something actually changed, so the channel is quiet when idle.
+    // Day 11c: level meters, pushed ~30x/second while a listener is attached -
+    // and only when a level changed, so an idle mixer keeps the channel quiet.
+    private var djMeterSink: EventChannel.EventSink? = null
+    private var lastDjLevels: DoubleArray? = null
+    private val djMeterHandler = Handler(Looper.getMainLooper())
+    private val djMeterTicker = object : Runnable {
+        override fun run() {
+            val levels = DjNativeEngine.nativeGetLevels()
+            if (lastDjLevels?.contentEquals(levels) != true) {
+                lastDjLevels = levels
+                djMeterSink?.success(levels)
+            }
+            djMeterHandler.postDelayed(this, DJ_METER_TICK_MS)
+        }
+    }
+
     private var djEventSink: EventChannel.EventSink? = null
     private var lastDjStates: DoubleArray? = null
     private val djTickerHandler = Handler(Looper.getMainLooper())
@@ -130,6 +148,23 @@ class MainActivity : FlutterActivity() {
         // the UI thread.
         EventChannel(
             flutterEngine.dartExecutor.binaryMessenger,
+            DJ_ENGINE_METER_CHANNEL
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                djMeterSink = sink
+                lastDjLevels = null  // a new listener gets the current levels right away
+                djMeterHandler.removeCallbacks(djMeterTicker)
+                djMeterHandler.post(djMeterTicker)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                djMeterSink = null
+                djMeterHandler.removeCallbacks(djMeterTicker)
+            }
+        })
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
             DJ_ENGINE_EVENT_CHANNEL
         ).setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
@@ -176,11 +211,13 @@ class MainActivity : FlutterActivity() {
                                 decoded.channelCount
                             )
                             val analysis = DjNativeEngine.nativeGetTrackAnalysis(deckIndex)
+                            val waveform = DjNativeEngine.nativeGetWaveform(deckIndex)
                             mapOf(
                                 "started" to started,
                                 "bpm" to analysis[0],
                                 "bpmConfidence" to analysis[1],
-                                "firstBeatSeconds" to analysis[2]
+                                "firstBeatSeconds" to analysis[2],
+                                "waveform" to waveform
                             )
                         }
                         Handler(Looper.getMainLooper()).post {
@@ -763,6 +800,7 @@ class MainActivity : FlutterActivity() {
         releaseEffects()
         // Day 10 Phase 10a addition: stop the native Oboe test engine.
         djTickerHandler.removeCallbacks(djTicker)
+        djMeterHandler.removeCallbacks(djMeterTicker)
         DjNativeEngine.nativeStop()
         super.onDestroy()
     }

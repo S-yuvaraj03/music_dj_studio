@@ -50,6 +50,8 @@ public:
     void setFilter(int deckIndex, float value) { mCore.setFilter(deckIndex, value); }
     void setLoop(int deckIndex, double startSeconds, double lengthSeconds) { mCore.setLoop(deckIndex, startSeconds, lengthSeconds); }
     void clearLoop(int deckIndex) { mCore.clearLoop(deckIndex); }
+    std::vector<float> getWaveform(int deckIndex) { return mCore.getWaveform(deckIndex); }
+    void getLevels(double *out) { mCore.getLevels(out); }
     void getDeckStates(double *out) { mCore.getDeckStates(out); }
     void getTrackAnalysis(int deckIndex, double *out) { mCore.getTrackAnalysis(deckIndex, out); }
 

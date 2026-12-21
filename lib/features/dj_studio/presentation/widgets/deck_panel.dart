@@ -10,7 +10,7 @@ import '../bloc/dj_studio_event.dart';
 import '../bloc/dj_studio_state.dart';
 import 'deck_cue_panel.dart';
 import 'deck_fx_panel.dart';
-import 'deck_seek_bar.dart';
+import 'deck_waveform.dart';
 import 'track_picker_dialog.dart';
 
 /// One deck: track info, load button, transport, seek, volume and speed.
@@ -94,13 +94,7 @@ class DeckPanel extends StatelessWidget {
                     else if (view.page == DeckPage.cues)
                       DeckCuePanel(deck: deck, view: view)
                     else ...<Widget>[
-                    DeckSeekBar(
-                      position: view.position,
-                      duration: view.duration,
-                      onSeek: (Duration target) => bloc.add(
-                        DjSeekRequested(deck: deck, position: target),
-                      ),
-                    ),
+                    DeckWaveform(deck: deck, view: view),
                     Row(
                       children: <Widget>[
                         const Icon(Icons.volume_down, size: 18),

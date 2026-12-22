@@ -27,10 +27,23 @@ class VectorSource : public TrackSource {
 public:
     std::vector<std::vector<float>> tracks;
     int failIndex = -1;
-    bool load(int index, std::vector<float> &out) override {
-        if (index == failIndex || index < 0 || index >= static_cast<int>(tracks.size())) return false;
+    LoadResult load(int index, std::vector<float> &out) override {
+        if (index == failIndex || index < 0 || index >= static_cast<int>(tracks.size())) return LoadResult::kFailed;
         out = tracks[static_cast<size_t>(index)];
-        return true;
+        return LoadResult::kLoaded;
+    }
+};
+
+/// Like the app's Kotlin side: a song is only handed over when the renderer asks for it.
+class LazySource : public TrackSource {
+public:
+    std::vector<std::vector<float>> tracks;
+    bool ready1 = false;  // song 1 is not available until this is set
+    LoadResult load(int index, std::vector<float> &out) override {
+        if (index == 1 && !ready1) return LoadResult::kNotReady;
+        if (index < 0 || index >= static_cast<int>(tracks.size())) return LoadResult::kFailed;
+        out = tracks[static_cast<size_t>(index)];
+        return LoadResult::kLoaded;
     }
 };
 
@@ -183,6 +196,43 @@ int main() {
         while (!r.done()) r.render(piece, 50000);
         CHECK(r.framesRendered() == r.totalFrames() && r.totalFrames() == static_cast<uint64_t>(std::llround(p.totalSeconds * kSr)), "the progress counter ends exactly at the planned length");
         CHECK(r.render(piece, 1000) && piece.empty(), "asking for more after the end returns nothing (and no error)");
+    }
+    {   // a song that is not there yet: stop, ask, and carry on exactly where it stopped
+        VectorSource whole;
+        whole.tracks.push_back(clickTrack(120, 30, 0.1, 0));
+        whole.tracks.push_back(clickTrack(124, 30, 0.37, 1));
+        Settings s; s.transitionSeconds = 8;
+        const Plan p = planMix({info(30, 120, 0.1), info(30, 124, 0.37)}, s);
+        const auto reference = renderAll(p, whole);
+
+        LazySource lazy;
+        lazy.tracks = whole.tracks;
+        MixRenderer r(p, lazy);
+        std::vector<float> piece, got;
+        bool stopped = false;
+        int needed = -1;
+        std::string errorAtStop = "x";
+        while (!r.done()) {
+            if (!r.render(piece, 30000)) {
+                stopped = true;
+                needed = r.neededTrack();
+                errorAtStop = r.error();
+                break;
+            }
+            got.insert(got.end(), piece.begin(), piece.end());
+        }
+        const uint64_t stopFrame = r.framesRendered();
+        CHECK(stopped && needed == 1 && errorAtStop.empty(), "a song that has not been handed over: render() stops, says it needs song 2 (index 1), and reports no error");
+        CHECK(stopFrame == static_cast<uint64_t>(std::llround(p.transitions[0].start * kSr)),
+              fmt("...exactly at the moment the transition starts, with every frame before it already delivered (frame %.0f)", static_cast<double>(stopFrame)));
+        bool again = !r.render(piece, 1000) && r.neededTrack() == 1;
+        CHECK(again, "asking again before supplying it just says the same thing");
+        lazy.ready1 = true;
+        while (!r.done()) {
+            if (!r.render(piece, 30000)) break;
+            got.insert(got.end(), piece.begin(), piece.end());
+        }
+        CHECK(r.done() && got == reference, "once the song is supplied the render carries on, and the whole result is byte-identical to a render that never stopped");
     }
     {   // a song that cannot be loaded stops the render with a message
         VectorSource src;

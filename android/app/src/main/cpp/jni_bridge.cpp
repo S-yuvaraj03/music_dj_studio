@@ -2,8 +2,11 @@
 
 #include <atomic>
 #include <mutex>
+#include <string>
+#include <vector>
 
 #include "dj_audio_engine.h"
+#include "mix_job.h"
 
 namespace {
 
@@ -208,4 +211,140 @@ Java_com_example_music_1dj_1studio_DjNativeEngine_nativeGetLevels(
         env->SetDoubleArrayRegion(result, 0, kCount, values);
     }
     return result;
+}
+
+
+// ---------------------------------------------------------------------------
+// Mix Creator. A MixJob is separate from the live DJ engine: it renders a mix
+// into a WAV file on the calling thread, one second per nativeMixStep call.
+// Status codes returned by nativeMixStep (must match MixNative.kt):
+//   0 running, 1 needs a song (nativeMixInfo says which), 2 done, 3 failed.
+// ---------------------------------------------------------------------------
+
+namespace {
+mix::MixJob *jobOf(jlong handle) { return reinterpret_cast<mix::MixJob *>(handle); }
+}  // namespace
+
+/// [duration seconds, bpm (0 = unknown), confidence, first beat seconds]; all
+/// zero when the audio cannot be used.
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeAnalyzeSong(
+        JNIEnv *env, jobject thiz, jfloatArray pcmData, jint sampleRate, jint channelCount) {
+    jdouble values[4] = {0.0, 0.0, 0.0, 0.0};
+    jfloat *elements = env->GetFloatArrayElements(pcmData, nullptr);
+    if (elements != nullptr) {
+        mix::SongAnalysis analysis;
+        if (mix::analyzeSong(elements, static_cast<size_t>(env->GetArrayLength(pcmData)),
+                             sampleRate, channelCount, analysis)) {
+            values[0] = analysis.durationSeconds;
+            values[1] = analysis.bpm;
+            values[2] = analysis.confidence;
+            values[3] = analysis.firstBeatSeconds;
+        }
+        env->ReleaseFloatArrayElements(pcmData, elements, JNI_ABORT);
+    }
+    jdoubleArray result = env->NewDoubleArray(4);
+    if (result != nullptr) env->SetDoubleArrayRegion(result, 0, 4, values);
+    return result;
+}
+
+/// [songs]: 4 numbers per song (duration, bpm, confidence, first beat), in
+/// mix order. Returns a handle (never 0 unless the arguments are unusable);
+/// a job that could not start reports it through nativeMixStep / nativeMixError.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeMixBegin(
+        JNIEnv *env, jobject thiz, jdoubleArray songs, jint style, jdouble transitionSeconds,
+        jboolean beatMatch, jstring wavPath) {
+    if (songs == nullptr || wavPath == nullptr) return 0;
+    const jsize count = env->GetArrayLength(songs);
+    if (count <= 0 || count % 4 != 0 || style < 0 || style > 2) return 0;
+    jdouble *values = env->GetDoubleArrayElements(songs, nullptr);
+    if (values == nullptr) return 0;
+    std::vector<mix::TrackInfo> infos;
+    for (jsize i = 0; i + 3 < count; i += 4) {
+        mix::TrackInfo info;
+        info.durationSeconds = values[i];
+        info.bpm = values[i + 1];
+        info.bpmConfidence = values[i + 2];
+        info.firstBeatSeconds = values[i + 3];
+        infos.push_back(info);
+    }
+    env->ReleaseDoubleArrayElements(songs, values, JNI_ABORT);
+
+    const char *chars = env->GetStringUTFChars(wavPath, nullptr);
+    if (chars == nullptr) return 0;
+    const std::string path(chars);
+    env->ReleaseStringUTFChars(wavPath, chars);
+
+    mix::Settings settings;
+    settings.style = static_cast<mix::TransitionStyle>(style);
+    settings.transitionSeconds = transitionSeconds;
+    settings.beatMatch = beatMatch == JNI_TRUE;
+
+    auto *job = new mix::MixJob();
+    job->begin(infos, settings, path);
+    return reinterpret_cast<jlong>(job);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeMixProvideSong(
+        JNIEnv *env, jobject thiz, jlong handle, jint index, jfloatArray pcmData,
+        jint sampleRate, jint channelCount) {
+    if (handle == 0 || pcmData == nullptr) return JNI_FALSE;
+    jfloat *elements = env->GetFloatArrayElements(pcmData, nullptr);
+    if (elements == nullptr) return JNI_FALSE;
+    const bool accepted = jobOf(handle)->provideSong(
+            index, elements, static_cast<size_t>(env->GetArrayLength(pcmData)), sampleRate,
+            channelCount);
+    env->ReleaseFloatArrayElements(pcmData, elements, JNI_ABORT);
+    return accepted ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeMixStep(
+        JNIEnv *env, jobject thiz, jlong handle) {
+    if (handle == 0) return 3;
+    switch (jobOf(handle)->step()) {
+        case mix::MixJob::Status::kRunning: return 0;
+        case mix::MixJob::Status::kNeedSong: return 1;
+        case mix::MixJob::Status::kDone: return 2;
+        case mix::MixJob::Status::kFailed: return 3;
+    }
+    return 3;
+}
+
+/// [progress 0..1, song the job is waiting for (-1 = none), total seconds of the mix].
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeMixInfo(
+        JNIEnv *env, jobject thiz, jlong handle) {
+    jdouble values[3] = {0.0, -1.0, 0.0};
+    if (handle != 0) {
+        const mix::MixJob *job = jobOf(handle);
+        values[0] = job->progress();
+        values[1] = static_cast<jdouble>(job->neededSong());
+        values[2] = job->totalSeconds();
+    }
+    jdoubleArray result = env->NewDoubleArray(3);
+    if (result != nullptr) env->SetDoubleArrayRegion(result, 0, 3, values);
+    return result;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeMixError(
+        JNIEnv *env, jobject thiz, jlong handle) {
+    return env->NewStringUTF(handle == 0 ? "The mix could not be started"
+                                         : jobOf(handle)->error().c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeMixAbort(
+        JNIEnv *env, jobject thiz, jlong handle) {
+    if (handle != 0) jobOf(handle)->abort();
+}
+
+/// Frees the job (closing its file if it is still open). The handle is dead afterwards.
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_MixNative_nativeMixEnd(
+        JNIEnv *env, jobject thiz, jlong handle) {
+    delete jobOf(handle);
 }

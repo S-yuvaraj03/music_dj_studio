@@ -138,6 +138,10 @@ public:
     bool loadPreparedTrack(int deckIndex, std::vector<float> &&stereoAtEngineRate,
                            double startSeconds, bool playNow, bool analyze);
 
+    static std::vector<float> resampleToEngineRate(
+            const float *src, size_t sampleCount, int32_t srcChannels,
+            int32_t srcRate);
+
     void play(int deckIndex);
     void pause(int deckIndex);
 
@@ -355,9 +359,6 @@ private:
     float mSfxGain = kDefaultSfxGain;
     float mAppliedSfxGain = kDefaultSfxGain;
 
-    static std::vector<float> resampleToEngineRate(
-            const float *src, size_t sampleCount, int32_t srcChannels,
-            int32_t srcRate);
     static void computeCrossfaderGains(float position, int curve,
                                        float &gainA, float &gainB);
 

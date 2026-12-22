@@ -38,6 +38,8 @@ private const val DJ_STATE_TICK_MS = 50L
 private const val DJ_VALUES_PER_DECK = 5
 private const val DJ_ENGINE_METER_CHANNEL = "com.musicdjstudio/dj_engine_meters"
 private const val DJ_METER_TICK_MS = 33L
+private const val MIX_CREATOR_CHANNEL = "com.musicdjstudio/mix_creator"
+private const val MIX_CREATOR_EVENT_CHANNEL = "com.musicdjstudio/mix_creator_events"
 
 /// How often progress ticks are pushed to Dart while playing.
 private const val PROGRESS_TICK_MS = 500L
@@ -45,6 +47,11 @@ private const val PROGRESS_TICK_MS = 500L
 class MainActivity : FlutterActivity() {
 
     private var eventSink: EventChannel.EventSink? = null
+
+    // Mix Creator: one background mix at a time; its progress goes to Dart
+    // on the main thread through [mixSink].
+    private var mixSink: EventChannel.EventSink? = null
+    private var mixCreator: MixCreator? = null
     private var progressHandler: Handler? = null
     private var progressRunnable: Runnable? = null
     private var sleepTimerRunnable: Runnable? = null
@@ -141,6 +148,55 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             EQUALIZER_METHOD_CHANNEL
         ).setMethodCallHandler { call, result -> handleEqualizerMethodCall(call, result) }
+
+        // Mix Creator: starts / cancels a background mix. Progress and the
+        // outcome come back over the event channel.
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            MIX_CREATOR_EVENT_CHANNEL
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                mixSink = sink
+            }
+
+            override fun onCancel(arguments: Any?) {
+                mixSink = null
+            }
+        })
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            MIX_CREATOR_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startMix" -> {
+                    val paths = call.argument<List<String>>("paths")
+                    val titles = call.argument<List<String>>("titles")
+                    val style = call.argument<Int>("style")
+                    val seconds = call.argument<Double>("transitionSeconds")
+                    val beatMatch = call.argument<Boolean>("beatMatch")
+                    if (paths == null || titles == null || style == null ||
+                        seconds == null || beatMatch == null
+                    ) {
+                        result.error("BAD_ARGS", "paths, titles, style, transitionSeconds and beatMatch are required", null)
+                        return@setMethodCallHandler
+                    }
+                    val creator = mixCreator ?: MixCreator(applicationContext) { event ->
+                        runOnUiThread { mixSink?.success(event) }
+                    }.also { mixCreator = it }
+                    if (creator.start(MixRequest(paths, titles, style, seconds, beatMatch))) {
+                        result.success(null)
+                    } else {
+                        result.error("BUSY", "A mix is already being made", null)
+                    }
+                }
+                "cancelMix" -> {
+                    mixCreator?.cancel()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         // Phase 10b: loads and plays a real track through the native
         // Oboe engine. Decoding runs on a background thread - MediaCodec
@@ -798,6 +854,8 @@ class MainActivity : FlutterActivity() {
         // native resources - the ExoPlayer/PlaybackService itself
         // already handles its own cleanup independently.
         releaseEffects()
+        // A mix still being made has nobody left to tell: stop it.
+        mixCreator?.cancel()
         // Day 10 Phase 10a addition: stop the native Oboe test engine.
         djTickerHandler.removeCallbacks(djTicker)
         djMeterHandler.removeCallbacks(djMeterTicker)

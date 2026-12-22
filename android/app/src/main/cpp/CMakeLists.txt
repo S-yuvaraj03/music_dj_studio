@@ -13,6 +13,7 @@ add_library(djaudioengine SHARED
     waveform.cpp
     mix_plan.cpp
     mix_renderer.cpp
+    mix_job.cpp
     wav_writer.cpp
     dj_mixer_core.cpp
     dj_audio_engine.cpp

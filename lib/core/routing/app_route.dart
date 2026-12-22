@@ -15,6 +15,7 @@ enum AppRoute {
   equalizer('/equalizer'),
   djStudio('/dj-studio'),
   djWorkspace('/dj-workspace'),
+  mixCreator('/mix-creator'),
   settings('/settings');
 
   const AppRoute(this.path);

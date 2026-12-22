@@ -22,51 +22,59 @@ MixRenderer::MixRenderer(const Plan &plan, TrackSource &source)
     mTotalFrames = frameOf(plan.totalSeconds);
 }
 
-bool MixRenderer::applyEvent(const Event &e) {
+MixRenderer::Apply MixRenderer::applyEvent(const Event &e) {
     switch (e.type) {
         case EventType::kLoad: {
             std::vector<float> pcm;
-            if (!mSource.load(e.track, pcm)) {
-                mError = "Could not load song " + std::to_string(e.track + 1);
-                return false;
+            switch (mSource.load(e.track, pcm)) {
+                case LoadResult::kNotReady:
+                    mNeededTrack = e.track;
+                    return Apply::kNeedTrack;
+                case LoadResult::kFailed:
+                    mError = "Could not load song " + std::to_string(e.track + 1);
+                    return Apply::kFailed;
+                case LoadResult::kLoaded:
+                    break;
             }
             if (!mCore.loadPreparedTrack(e.deck, std::move(pcm), e.startPosition,
                                          /*playNow=*/true, /*analyze=*/false)) {
                 mError = "Song " + std::to_string(e.track + 1) + " is not usable audio";
-                return false;
+                return Apply::kFailed;
             }
-            return true;
+            return Apply::kApplied;
         }
         case EventType::kPause:
             mCore.pause(e.deck);
-            return true;
+            break;
         case EventType::kSetGain:
             mCore.setGain(e.deck, static_cast<float>(e.value));
-            return true;
+            break;
         case EventType::kSetRate:
             mCore.setRate(e.deck, static_cast<float>(e.value));
-            return true;
+            break;
         case EventType::kSetCrossfader:
             mCore.setCrossfader(static_cast<float>(e.value), e.curve);
-            return true;
+            break;
         case EventType::kSetEqGain:
             mCore.setEqGain(e.deck, e.band, static_cast<float>(e.value));
-            return true;
+            break;
         case EventType::kSetEqKill:
             mCore.setEqKill(e.deck, e.band, e.flag);
-            return true;
+            break;
         case EventType::kSetFilter:
             mCore.setFilter(e.deck, static_cast<float>(e.value));
-            return true;
+            break;
     }
-    return true;
+    return Apply::kApplied;
 }
 
 bool MixRenderer::renderSegment() {
-    // Everything scheduled for this exact frame (or earlier) happens first.
+    // Everything scheduled for this exact frame (or earlier) happens first. An
+    // event that cannot be applied yet stays where it is: it is tried again
+    // on the next call.
     while (mNextEvent < mPlan.events.size() &&
            frameOf(mPlan.events[mNextEvent].time) <= mFrame) {
-        if (!applyEvent(mPlan.events[mNextEvent])) return false;
+        if (applyEvent(mPlan.events[mNextEvent]) != Apply::kApplied) return false;
         ++mNextEvent;
     }
 
@@ -91,10 +99,21 @@ bool MixRenderer::renderSegment() {
 bool MixRenderer::render(std::vector<float> &out, size_t maxFrames) {
     out.clear();
     out.reserve(maxFrames * DjMixerCore::kChannelCount);
+    mNeededTrack = -1;
+    mError.clear();
     size_t produced = 0;
     while (produced < maxFrames && mDelivered < mTotalFrames) {
         if (mPendingUsed >= mPendingFrames) {
-            if (!renderSegment()) return false;
+            if (!renderSegment()) {
+                if (produced > 0) {
+                    // Hand over what there is; the same stop is found again
+                    // (and reported) by the next call.
+                    mError.clear();
+                    mNeededTrack = -1;
+                    return true;
+                }
+                return false;
+            }
             if (mPendingFrames == 0) break;  // nothing more to render
         }
         const size_t take = std::min(mPendingFrames - mPendingUsed, maxFrames - produced);

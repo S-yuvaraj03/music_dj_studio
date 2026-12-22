@@ -6,6 +6,7 @@ import 'scaffold_with_nav_bar.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/dj_studio/presentation/screens/dj_studio_screen.dart';
 import '../../features/dj_studio/presentation/screens/dj_workspace_screen.dart';
+import '../../features/mix_creator/presentation/screens/mix_creator_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/library/domain/entities/album.dart';
 import '../../features/library/domain/entities/artist.dart';
@@ -86,6 +87,11 @@ GoRouter buildAppRouter(AuthStatusNotifier authStatusNotifier) {
         path: AppRoute.djWorkspace.path,
         builder: (BuildContext context, GoRouterState state) =>
             const DjWorkspaceScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.mixCreator.path,
+        builder: (BuildContext context, GoRouterState state) =>
+            const MixCreatorScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (

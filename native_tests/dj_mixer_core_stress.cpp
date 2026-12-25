@@ -37,7 +37,7 @@ int main() {
     core.prepareSfxPads();
     for (int i = 0; i < 30000; ++i) {
         const int deck = i % 2;
-        switch (i % 23) {
+        switch (i % 24) {
             case 0: core.play(deck); break;
             case 1: core.pause(deck); break;
             case 2: core.seek(deck, (i % 100) / 50.0); break;
@@ -47,6 +47,7 @@ int main() {
             case 6: { double v[DjMixerCore::kDeckCount * DjMixerCore::kStateValuesPerDeck]; core.getDeckStates(v); break; }
             case 7: if (i % 1000 == 7) core.loadTrack(deck, src.data(), src.size(), kSr, 2); break;
             case 8: if (i % 6000 == 8) core.stopAll(); break;
+            case 9: core.setEffect(deck, i % 3, 0.02f + static_cast<float>(i % 100) / 60.0f, static_cast<float>(i % 11) / 10.0f, (i / 7) % 3 != 0); break;
             case 10: core.setReverse(deck, (i / 13) % 2 == 0); break;
             case 11: core.brake(deck, 0.1f); break;
             case 12: core.backspin(deck, 0.2f); break;
@@ -59,6 +60,7 @@ int main() {
             case 19: core.setLoop(deck, (i % 90) / 50.0, 0.05 + (i % 40) / 40.0); break;
             case 20: core.clearLoop(deck); break;
             case 21: if (i % 200 == 21) core.setLoop(deck, 0.0, 0.3); break;
+            case 23: if (i % 500 == 23) core.unloadTrack(deck); break;
             case 22: { double v[DjMixerCore::kLevelValueCount]; core.getLevels(v); break; }
             default: break;
         }

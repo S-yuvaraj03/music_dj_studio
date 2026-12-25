@@ -8,6 +8,7 @@ import '../../../library/domain/entities/track.dart';
 import '../../../library/domain/usecases/get_all_tracks_usecase.dart';
 import '../../domain/entities/mix_limits.dart';
 import '../../domain/entities/mix_progress.dart';
+import '../../domain/entities/mix_song.dart';
 import '../../domain/usecases/cancel_mix_usecase.dart';
 import '../../domain/usecases/start_mix_usecase.dart';
 import '../../domain/usecases/watch_mix_progress_usecase.dart';
@@ -30,7 +31,11 @@ class MixCreatorBloc extends Bloc<MixCreatorEvent, MixCreatorState> {
     on<MixSongRemoved>(_onSongRemoved);
     on<MixSongMovedUp>(_onSongMovedUp);
     on<MixSongMovedDown>(_onSongMovedDown);
+    on<MixSongTrimmed>(_onSongTrimmed);
+    on<MixSongTrimCleared>(_onSongTrimCleared);
     on<MixStyleChanged>(_onStyleChanged);
+    on<MixNormalizeChanged>(_onNormalizeChanged);
+    on<MixAutoTrimChanged>(_onAutoTrimChanged);
     on<MixLengthChanged>(_onLengthChanged);
     on<MixBeatMatchChanged>(_onBeatMatchChanged);
     on<MixCreatePressed>(_onCreatePressed);
@@ -64,14 +69,18 @@ class MixCreatorBloc extends Bloc<MixCreatorEvent, MixCreatorState> {
 
   void _onSongAdded(MixSongAdded event, Emitter<MixCreatorState> emit) {
     if (!state.canAddSong) return;
-    if (state.songs.any((Track t) => t.id == event.track.id)) return;
-    emit(state.copyWith(songs: <Track>[...state.songs, event.track]));
+    if (state.songs.any((MixSong s) => s.track.id == event.track.id)) return;
+    emit(
+      state.copyWith(
+        songs: <MixSong>[...state.songs, MixSong(track: event.track)],
+      ),
+    );
   }
 
   void _onSongRemoved(MixSongRemoved event, Emitter<MixCreatorState> emit) {
     if (state.phase != MixPhase.editing) return;
     if (event.index < 0 || event.index >= state.songs.length) return;
-    final List<Track> songs = <Track>[...state.songs]..removeAt(event.index);
+    final List<MixSong> songs = <MixSong>[...state.songs]..removeAt(event.index);
     emit(state.copyWith(songs: songs));
   }
 
@@ -88,11 +97,61 @@ class MixCreatorBloc extends Bloc<MixCreatorEvent, MixCreatorState> {
     if (state.phase != MixPhase.editing) return;
     final int last = state.songs.length - 1;
     if (from < 0 || from > last || to < 0 || to > last) return;
-    final List<Track> songs = <Track>[...state.songs];
-    final Track moved = songs[from];
+    final List<MixSong> songs = <MixSong>[...state.songs];
+    final MixSong moved = songs[from];
     songs[from] = songs[to];
     songs[to] = moved;
     emit(state.copyWith(songs: songs));
+  }
+
+  void _onSongTrimmed(MixSongTrimmed event, Emitter<MixCreatorState> emit) {
+    if (state.phase != MixPhase.editing) return;
+    if (event.index < 0 || event.index >= state.songs.length) return;
+    final MixSong song = state.songs[event.index];
+    final double length = song.durationSeconds;
+    final double start = event.start.clamp(0.0, length);
+    final double end = event.end.clamp(0.0, length);
+    // Too little left, or practically the whole song: not a trim.
+    final bool usable = end - start >= MixLimits.minPartSeconds;
+    final bool wholeSong = start <= 0.5 && end >= length - 0.5;
+    final List<MixSong> songs = <MixSong>[...state.songs];
+    songs[event.index] = usable && !wholeSong
+        ? song.withTrim(start: start, end: end)
+        : song.withoutTrim();
+    emit(state.copyWith(songs: songs));
+  }
+
+  void _onSongTrimCleared(
+    MixSongTrimCleared event,
+    Emitter<MixCreatorState> emit,
+  ) {
+    if (state.phase != MixPhase.editing) return;
+    if (event.index < 0 || event.index >= state.songs.length) return;
+    final List<MixSong> songs = <MixSong>[...state.songs];
+    songs[event.index] = songs[event.index].withoutTrim();
+    emit(state.copyWith(songs: songs));
+  }
+
+  void _onNormalizeChanged(
+    MixNormalizeChanged event,
+    Emitter<MixCreatorState> emit,
+  ) {
+    if (state.phase != MixPhase.editing) return;
+    emit(
+      state.copyWith(
+        settings: state.settings.copyWith(normalizeLoudness: event.enabled),
+      ),
+    );
+  }
+
+  void _onAutoTrimChanged(
+    MixAutoTrimChanged event,
+    Emitter<MixCreatorState> emit,
+  ) {
+    if (state.phase != MixPhase.editing) return;
+    emit(
+      state.copyWith(settings: state.settings.copyWith(autoTrim: event.enabled)),
+    );
   }
 
   void _onStyleChanged(MixStyleChanged event, Emitter<MixCreatorState> emit) {

@@ -1,11 +1,15 @@
 import 'package:get_it/get_it.dart';
 
+import '../../../core/user/current_user_provider.dart';
 import '../../library/domain/usecases/get_all_tracks_usecase.dart';
 import '../../player/domain/repositories/player_repository.dart';
+import '../data/datasources/hot_cue_local_datasource.dart';
 import '../data/datasources/native_dj_engine_datasource.dart';
+import '../data/repositories/hot_cue_repository_impl.dart';
 import '../data/repositories/dj_engine_repository_impl.dart';
 import '../data/repositories/main_player_gateway_impl.dart';
 import '../domain/repositories/dj_engine_repository.dart';
+import '../domain/repositories/hot_cue_repository.dart';
 import '../domain/repositories/main_player_gateway.dart';
 import '../domain/usecases/backspin_deck_usecase.dart';
 import '../domain/usecases/brake_deck_usecase.dart';
@@ -21,6 +25,10 @@ import '../domain/usecases/set_deck_rate_usecase.dart';
 import '../domain/usecases/prepare_sfx_usecase.dart';
 import '../domain/usecases/clear_deck_loop_usecase.dart';
 import '../domain/usecases/get_deck_position_usecase.dart';
+import '../domain/usecases/load_hot_cues_usecase.dart';
+import '../domain/usecases/set_deck_effect_usecase.dart';
+import '../domain/usecases/unload_deck_usecase.dart';
+import '../domain/usecases/save_hot_cues_usecase.dart';
 import '../domain/usecases/set_deck_filter_usecase.dart';
 import '../domain/usecases/set_deck_loop_usecase.dart';
 import '../domain/usecases/set_deck_reverse_usecase.dart';
@@ -40,6 +48,21 @@ void registerDjStudioDependencies(GetIt getIt) {
     )
     ..registerLazySingleton<DjEngineRepository>(
       () => DjEngineRepositoryImpl(getIt<NativeDjEngineDataSource>()),
+    )
+    ..registerLazySingleton<HotCueLocalDataSource>(
+      HotCueLocalDataSource.new,
+    )
+    ..registerLazySingleton<HotCueRepository>(
+      () => HotCueRepositoryImpl(
+        getIt<HotCueLocalDataSource>(),
+        getIt<CurrentUserProvider>(),
+      ),
+    )
+    ..registerLazySingleton<LoadHotCuesUseCase>(
+      () => LoadHotCuesUseCase(getIt<HotCueRepository>()),
+    )
+    ..registerLazySingleton<SaveHotCuesUseCase>(
+      () => SaveHotCuesUseCase(getIt<HotCueRepository>()),
     )
     ..registerLazySingleton<MainPlayerGateway>(
       () => MainPlayerGatewayImpl(getIt<PlayerRepository>()),
@@ -104,6 +127,12 @@ void registerDjStudioDependencies(GetIt getIt) {
     ..registerLazySingleton<SetDeckFilterUseCase>(
       () => SetDeckFilterUseCase(getIt<DjEngineRepository>()),
     )
+    ..registerLazySingleton<UnloadDeckUseCase>(
+      () => UnloadDeckUseCase(getIt<DjEngineRepository>()),
+    )
+    ..registerLazySingleton<SetDeckEffectUseCase>(
+      () => SetDeckEffectUseCase(getIt<DjEngineRepository>()),
+    )
     ..registerLazySingleton<SetDeckLoopUseCase>(
       () => SetDeckLoopUseCase(getIt<DjEngineRepository>()),
     )
@@ -144,6 +173,10 @@ void registerDjStudioDependencies(GetIt getIt) {
         setEqGain: getIt<SetEqGainUseCase>(),
         setEqKill: getIt<SetEqKillUseCase>(),
         setDeckFilter: getIt<SetDeckFilterUseCase>(),
+        setDeckEffect: getIt<SetDeckEffectUseCase>(),
+        unloadDeck: getIt<UnloadDeckUseCase>(),
+        loadHotCues: getIt<LoadHotCuesUseCase>(),
+        saveHotCues: getIt<SaveHotCuesUseCase>(),
         setDeckLoop: getIt<SetDeckLoopUseCase>(),
         clearDeckLoop: getIt<ClearDeckLoopUseCase>(),
         getDeckPosition: getIt<GetDeckPositionUseCase>(),

@@ -175,16 +175,26 @@ class MainActivity : FlutterActivity() {
                     val style = call.argument<Int>("style")
                     val seconds = call.argument<Double>("transitionSeconds")
                     val beatMatch = call.argument<Boolean>("beatMatch")
+                    val trimStarts = call.argument<List<Double>>("trimStarts")
+                    val trimEnds = call.argument<List<Double>>("trimEnds")
+                    val normalize = call.argument<Boolean>("normalize")
+                    val autoTrim = call.argument<Boolean>("autoTrim")
                     if (paths == null || titles == null || style == null ||
-                        seconds == null || beatMatch == null
+                        seconds == null || beatMatch == null || trimStarts == null ||
+                        trimEnds == null || normalize == null || autoTrim == null
                     ) {
-                        result.error("BAD_ARGS", "paths, titles, style, transitionSeconds and beatMatch are required", null)
+                        result.error("BAD_ARGS", "the mix arguments are incomplete", null)
                         return@setMethodCallHandler
                     }
                     val creator = mixCreator ?: MixCreator(applicationContext) { event ->
                         runOnUiThread { mixSink?.success(event) }
                     }.also { mixCreator = it }
-                    if (creator.start(MixRequest(paths, titles, style, seconds, beatMatch))) {
+                    if (creator.start(
+                            MixRequest(
+                                paths, titles, style, seconds, beatMatch,
+                                trimStarts, trimEnds, normalize, autoTrim
+                            )
+                        )) {
                         result.success(null)
                     } else {
                         result.error("BUSY", "A mix is already being made", null)
@@ -391,6 +401,20 @@ class MainActivity : FlutterActivity() {
                     val deckIndex = call.argument<Int>("deckIndex") ?: 0
                     val value = call.argument<Double>("value")?.toFloat() ?: 0.0f
                     DjNativeEngine.nativeSetDeckFilter(deckIndex, value)
+                    result.success(null)
+                }
+                "unloadTrack" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    DjNativeEngine.nativeUnloadTrack(deckIndex)
+                    result.success(null)
+                }
+                "setEffect" -> {
+                    val deckIndex = call.argument<Int>("deckIndex") ?: 0
+                    val type = call.argument<Int>("type") ?: 0
+                    val param = call.argument<Double>("param")?.toFloat() ?: 0.0f
+                    val amount = call.argument<Double>("amount")?.toFloat() ?: 0.0f
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    DjNativeEngine.nativeSetEffect(deckIndex, type, param, amount, enabled)
                     result.success(null)
                 }
                 "setLoop" -> {

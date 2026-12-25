@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+#include <limits>
 #include <vector>
 
 /// Turns a list of songs into a script for the mixing engine: which deck
@@ -31,6 +33,15 @@ struct TrackInfo {
     double bpmConfidence = 0.0;
     /// Time of the first beat from the start of the track.
     double firstBeatSeconds = 0.0;
+    /// Integrated loudness in LUFS (song_metrics.h); NaN = not measured.
+    double loudnessLufs = std::numeric_limits<double>::quiet_NaN();
+    /// Loudest sample, 0..1+ (0 = not measured).
+    double samplePeak = 0.0;
+    /// The part of the song to use, in seconds from its start. A
+    /// trimEndSeconds of 0 (or less) means "to the end". A trim that leaves
+    /// less than 4 seconds is ignored.
+    double trimStartSeconds = 0.0;
+    double trimEndSeconds = 0.0;
 };
 
 struct Settings {
@@ -49,6 +60,21 @@ struct Settings {
     double outroSeconds = 2.0;
     /// Silence appended after the last song.
     double tailSeconds = 1.0;
+
+    /// Level the songs: each gets a fixed gain that brings it to
+    /// [targetLufs], within the limits below.
+    bool normalizeLoudness = true;
+    double targetLufs = -16.0;
+    double maxBoostDb = 12.0;
+    double maxCutDb = 24.0;
+    /// A boosted song's loudest sample may not pass this (so levelling never
+    /// clips a peaky song).
+    double peakCeiling = 0.97;
+
+    /// A first song that starts part-way in fades in over this long; a last
+    /// song that is cut short fades out over this long.
+    double startFadeSeconds = 1.0;
+    double endFadeSeconds = 3.0;
 };
 
 enum class EventType {
@@ -60,6 +86,7 @@ enum class EventType {
     kSetEqGain,      // deck, band, value in dB
     kSetEqKill,      // deck, band, flag
     kSetFilter,      // deck, value -1..+1
+    kSetTrim,        // deck, linear gain in value (levelling)
 };
 
 struct Event {
@@ -97,6 +124,9 @@ struct Plan {
     std::vector<double> trackStart;  // timeline second each song starts playing
     std::vector<double> trackEnd;    // ... and finishes
     std::vector<double> trackRate;
+    std::vector<double> trackTrim;         // the levelling gain of each song
+    std::vector<double> trackRegionStart;  // the part of each song that is used
+    std::vector<double> trackRegionEnd;
     double totalSeconds = 0.0;
 };
 

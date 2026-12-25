@@ -21,7 +21,14 @@ class MixRequest(
     val titles: List<String>,
     val style: Int,
     val transitionSeconds: Double,
-    val beatMatch: Boolean
+    val beatMatch: Boolean,
+    /// Manual trim per song in seconds; negative = none chosen.
+    val trimStarts: List<Double>,
+    val trimEnds: List<Double>,
+    /// Level the songs' loudness.
+    val normalize: Boolean,
+    /// Cut silence from the start and end of songs that have no manual trim.
+    val autoTrim: Boolean
 )
 
 /// Makes one mix on a background thread:
@@ -78,13 +85,18 @@ class MixCreator(
         }
         try {
             val count = request.paths.size
-            if (count < 2 || request.titles.size != count) throw MixFailure("A mix needs at least two songs")
+            if (count < 2 || request.titles.size != count ||
+                request.trimStarts.size != count || request.trimEnds.size != count
+            ) {
+                throw MixFailure("A mix needs at least two songs")
+            }
 
             val infos = analyseSongs(request)
             checkCancelled()
 
             handle = MixNative.nativeMixBegin(
-                infos, request.style, request.transitionSeconds, request.beatMatch, cache.absolutePath
+                infos, request.style, request.transitionSeconds, request.beatMatch,
+                request.normalize, request.autoTrim, cache.absolutePath
             )
             if (handle == 0L) throw MixFailure("The mix could not be started")
             renderMix(handle, request)
@@ -124,10 +136,12 @@ class MixCreator(
     private fun failed(message: String): Map<String, Any?> =
         mapOf("stage" to "failed", "progress" to 0.0, "detail" to "Failed", "message" to message)
 
-    /// Pass 1: tempo and first beat of every song, 4 numbers each.
+    /// Pass 1: what the planner needs to know about every song - tempo, first
+    /// beat, loudness, where the sound really starts and ends (8 numbers),
+    /// plus the manual trim the user chose (2 more).
     private fun analyseSongs(request: MixRequest): DoubleArray {
         val count = request.paths.size
-        val infos = DoubleArray(count * 4)
+        val infos = DoubleArray(count * SONG_NUMBERS)
         for (i in 0 until count) {
             checkCancelled()
             report("analyzing", ANALYZE_SHARE * i / count, "Analyzing song ${i + 1} of $count")
@@ -137,7 +151,9 @@ class MixCreator(
                 decoded.pcmFloatData, decoded.sampleRate, decoded.channelCount
             )
             if (analysis[0] <= 0.0) throw MixFailure("\"${request.titles[i]}\" has no usable audio")
-            System.arraycopy(analysis, 0, infos, i * 4, 4)
+            System.arraycopy(analysis, 0, infos, i * SONG_NUMBERS, ANALYSIS_NUMBERS)
+            infos[i * SONG_NUMBERS + ANALYSIS_NUMBERS] = request.trimStarts[i]
+            infos[i * SONG_NUMBERS + ANALYSIS_NUMBERS + 1] = request.trimEnds[i]
         }
         return infos
     }
@@ -232,5 +248,9 @@ class MixCreator(
         const val RENDER_SHARE = 0.75
         const val SAVE_FROM = 0.90
         const val REPORT_INTERVAL_MS = 100L
+
+        // Numbers per song: 8 from the analysis + manual trim start and end.
+        const val ANALYSIS_NUMBERS = 8
+        const val SONG_NUMBERS = ANALYSIS_NUMBERS + 2
     }
 }

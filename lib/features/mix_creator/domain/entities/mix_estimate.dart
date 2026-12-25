@@ -1,9 +1,10 @@
-import '../../../library/domain/entities/track.dart';
 import 'mix_settings.dart';
+import 'mix_song.dart';
 
 /// A rough idea of how long a mix will be and how big its file. Only a
-/// guide: beat matching changes song speeds slightly, and short songs get
-/// shorter transitions.
+/// guide: beat matching changes song speeds slightly, short songs get
+/// shorter transitions, and the silence the app cuts automatically is not
+/// known until the songs are analysed.
 class MixEstimate {
   const MixEstimate({required this.duration, required this.fileBytes});
 
@@ -18,10 +19,10 @@ class MixEstimate {
   final Duration duration;
   final int fileBytes;
 
-  factory MixEstimate.of(List<Track> songs, MixSettings settings) {
+  factory MixEstimate.of(List<MixSong> songs, MixSettings settings) {
     double seconds = 0;
-    for (final Track song in songs) {
-      seconds += song.durationMs / 1000;
+    for (final MixSong song in songs) {
+      seconds += song.playedSeconds;
     }
     if (songs.length > 1) {
       // The next song starts a transition-length (plus the outro) before the

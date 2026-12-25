@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "song_metrics.h"
 #include "wav_writer.h"
 
 using namespace mix;
@@ -326,6 +327,76 @@ int main() {
         CHECK(bBassEarly < 0.05 * bBassLate && bBassLate > 0.1, fmt("incoming song opens up: its bass goes from %.4f (thin, high-passed) to %.3f", bBassEarly, bBassLate));
     }
 
+
+    std::printf("\n=== levelling and trimming, measured on the rendered audio ===\n");
+    {   // two songs 16 LU apart, brought together
+        VectorSource src;
+        src.tracks.push_back(toneTrack(60, {1000.0}, 0.0501));  // -26 dBFS per channel (quiet): needs +10 dB, inside the 12 dB limit
+        src.tracks.push_back(toneTrack(60, {1000.0}, 0.3162));  // about -10 dBFS (loud)
+        TrackInfo ta = info(60, 0, 0), tb = info(60, 0, 0);
+        for (int k = 0; k < 2; ++k) {
+            const metrics::Loudness l = metrics::measureLoudness(src.tracks[static_cast<size_t>(k)].data(), src.tracks[static_cast<size_t>(k)].size() / 2);
+            (k == 0 ? ta : tb).loudnessLufs = l.integratedLufs;
+            (k == 0 ? ta : tb).samplePeak = l.samplePeak;
+        }
+        Settings s; s.transitionSeconds = 8;
+        const Plan leveled = planMix({ta, tb}, s);
+        s.normalizeLoudness = false;
+        const Plan raw = planMix({ta, tb}, s);
+        auto levelOf = [&](const Plan &p, int soloDeck, double from) {
+            const auto out = renderAll(solo(p, soloDeck), src);
+            return metrics::measureLoudness(out.data() + static_cast<size_t>(from * kSr) * 2, static_cast<size_t>(15 * kSr)).integratedLufs;
+        };
+        const double lvA = levelOf(leveled, 1, 5), lvB = levelOf(leveled, 0, 70);
+        const double rawA = levelOf(raw, 1, 5), rawB = levelOf(raw, 0, 70);
+        CHECK(std::fabs(lvA + 16.0) < 0.3 && std::fabs(lvB + 16.0) < 0.3, fmt("levelling ON: the quiet song plays at %.2f LUFS and the loud one at %.2f (target -16)", lvA, lvB));
+        CHECK(std::fabs((rawB - rawA) - 16.0) < 0.5, fmt("the control, levelling OFF: they differ by %.1f LU, as they should", rawB - rawA));
+    }
+    {   // a song that starts part-way in
+        VectorSource src;
+        std::vector<double> mono(static_cast<size_t>(40 * kSr));
+        for (size_t i = 0; i < mono.size(); ++i) mono[i] = 0.5 * std::sin(2.0 * M_PI * (i < static_cast<size_t>(10 * kSr) ? 1000.0 : 2000.0) * static_cast<double>(i) / kSr);
+        src.tracks.push_back(stereoOf(mono));
+        TrackInfo t = info(40, 0, 0);
+        t.trimStartSeconds = 10;
+        const Plan p = planMix({t}, Settings());
+        const auto out = leftOf(renderAll(p, src));
+        const double early = toneAmp(out, 1000, 2.0), late = toneAmp(out, 2000, 2.0);
+        float peakStart = 0, peakLater = 0;
+        for (size_t i = 0; i < static_cast<size_t>(0.1 * kSr); ++i) peakStart = std::max(peakStart, std::fabs(out[i]));
+        for (size_t i = static_cast<size_t>(2 * kSr); i < static_cast<size_t>(2.1 * kSr); ++i) peakLater = std::max(peakLater, std::fabs(out[i]));
+        CHECK(late > 0.4 && early < 0.01, fmt("a song trimmed to start at 10 s begins with its second half's 2 kHz tone (2 kHz %.2f, 1 kHz %.4f)", late, early));
+        CHECK(peakStart < 0.3 * peakLater, fmt("...and fades in: loudest sample in the first 0.1 s is %.3f against %.3f at 2 s", peakStart, peakLater));
+    }
+    {   // a last song that is cut short ends cleanly
+        VectorSource src;
+        src.tracks.push_back(toneTrack(60, {1000.0}, 0.5));
+        TrackInfo t = info(60, 0, 0);
+        t.trimEndSeconds = 30;
+        const Plan p = planMix({t}, Settings());
+        const auto out = leftOf(renderAll(p, src));
+        auto peak = [&](double from, double to) { float m = 0; for (size_t i = static_cast<size_t>(from * kSr); i < static_cast<size_t>(to * kSr); ++i) m = std::max(m, std::fabs(out[i])); return m; };
+        const float before = peak(26.5, 26.9), inFade = peak(29.5, 29.6), after = peak(30.05, 31.0);
+        CHECK(out.size() == static_cast<size_t>(31 * kSr) && before > 0.45f && inFade < 0.12f && after < 1e-6f,
+              fmt("a last song cut at 0:30: full level to 0:27 (%.2f), fading by 0:29.5 (%.3f), then true silence for the last second (%.1e)", before, inFade, after));
+    }
+    {   // beats still line up when both songs are trimmed
+        VectorSource src;
+        src.tracks.push_back(clickTrack(120, 50, 0.10, 0));
+        src.tracks.push_back(clickTrack(124, 50, 0.37, 1));
+        TrackInfo ta = info(50, 120, 0.10), tb = info(50, 124, 0.37);
+        ta.trimEndSeconds = 40;
+        tb.trimStartSeconds = 10;
+        Settings s; s.transitionSeconds = 12;
+        const Plan p = planMix({ta, tb}, s);
+        const TransitionInfo &t = p.transitions[0];
+        const double from = t.start + 0.3 * t.length, to = t.start + 0.7 * t.length;
+        const auto aOn = onsets(leftOf(renderAll(solo(p, 1), src)), from, to);
+        const auto bOn = onsets(leftOf(renderAll(solo(p, 0), src)), from, to);
+        const double miss = worstMiss(bOn, aOn);
+        CHECK(t.beatMatched && t.incomingStartPosition >= 10.0 && std::fabs(t.start - (40.0 - 12.0 - 2.0)) < 0.5 && aOn.size() >= 6 && bOn.size() >= 6 && miss < 0.003,
+              fmt("A cut at 0:40, B starting at 0:10: the transition is at %.1f s and every click lands within %.2f ms of a thump (%.0f beats)", t.start, miss * 1000, bOn.size()));
+    }
     std::printf("\n=== a whole mix to a WAV file ===\n");
     {
         VectorSource src;

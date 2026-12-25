@@ -1,6 +1,7 @@
 import '../../../../core/error/result.dart';
 import '../../../library/domain/entities/track.dart';
 import '../entities/crossfader_curve.dart';
+import '../entities/deck_effect.dart';
 import '../entities/deck_id.dart';
 import '../entities/dj_deck_state.dart';
 import '../entities/dj_levels.dart';
@@ -66,6 +67,21 @@ abstract interface class DjEngineRepository {
 
   /// The sweep filter of [deck]: -1 = low-pass, 0 = off, +1 = high-pass.
   Future<Result<void>> setFilter(DeckId deck, double value);
+
+  /// Takes the song off [deck] (eject) and frees its memory. The deck's
+  /// settings stay.
+  Future<Result<void>> unloadTrack(DeckId deck);
+
+  /// The send effect of [deck]. [param] is the echo time in seconds, the
+  /// reverb's room size (0..1) or the flanger's seconds per sweep; [amount]
+  /// is 0..1. Switching it off lets the tail ring out.
+  Future<Result<void>> setDeckEffect(
+    DeckId deck,
+    DeckEffectType type,
+    double param,
+    double amount,
+    bool enabled,
+  );
 
   /// Loops [length] of the track starting at [start] (both in track time).
   Future<Result<void>> setLoop(DeckId deck, Duration start, Duration length);

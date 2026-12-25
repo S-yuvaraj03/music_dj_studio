@@ -82,6 +82,39 @@ int main() {
               "null audio, a zero sample rate, zero channels and less than one frame are all refused");
     }
 
+
+    std::printf("\n=== the new measurements through analyzeSong, and trims through makeTrackInfo ===\n");
+    {
+        std::vector<float> pcm(static_cast<size_t>(15 * 44100), 0.0f);
+        for (size_t i = static_cast<size_t>(2 * 44100); i < static_cast<size_t>(12 * 44100); ++i)
+            pcm[i] = static_cast<float>(0.0708 * std::sin(2.0 * M_PI * 1000.0 * static_cast<double>(i) / 44100.0));   // -23 dBFS
+        SongAnalysis m{};
+        const bool ok = analyzeSong(pcm.data(), pcm.size(), 44100, 1, m);
+        CHECK(ok && std::fabs(m.loudnessLufs + 23.0) < 0.3 && std::fabs(m.samplePeak - 0.0708) < 0.002,
+              fmt("a mono 44.1 kHz song with a -23 dBFS tone measures %.2f LUFS and peak %.4f after resampling", m.loudnessLufs, m.samplePeak));
+        CHECK(m.hasAudibleRange && m.audibleStartSeconds > 1.9 && m.audibleStartSeconds < 2.0 && m.audibleEndSeconds > 12.2 && m.audibleEndSeconds < 12.4,
+              fmt("...and finds the sound from %.2f s to %.2f s (2 s of silence at the start, 3 s at the end)", m.audibleStartSeconds, m.audibleEndSeconds));
+        std::vector<float> quiet(static_cast<size_t>(5 * 44100), 0.0f);
+        SongAnalysis q{};
+        CHECK(analyzeSong(quiet.data(), quiet.size(), 44100, 1, q) && std::isnan(q.loudnessLufs) && !q.hasAudibleRange, "a silent song analyses fine: no loudness, no audible range");
+
+        TrackInfo auto_ = makeTrackInfo(m, -1.0, -1.0, true);
+        CHECK(std::fabs(auto_.trimStartSeconds - m.audibleStartSeconds) < 1e-12 && std::fabs(auto_.trimEndSeconds - m.audibleEndSeconds) < 1e-12, "auto trim: the silence at both ends is cut");
+        TrackInfo none = makeTrackInfo(m, -1.0, -1.0, false);
+        CHECK(none.trimStartSeconds == 0.0 && none.trimEndSeconds == 0.0, "auto trim off: nothing is cut");
+        TrackInfo manual = makeTrackInfo(m, 30.0, 100.0, true);
+        CHECK(manual.trimStartSeconds == 30.0 && manual.trimEndSeconds == 100.0, "a manual trim beats the automatic one");
+        TrackInfo halfManual = makeTrackInfo(m, 30.0, -1.0, true);
+        CHECK(halfManual.trimStartSeconds == 30.0 && std::fabs(halfManual.trimEndSeconds - m.audibleEndSeconds) < 1e-12, "a manual start with no manual end: the end is still auto-trimmed");
+        SongAnalysis clean = m;
+        clean.audibleStartSeconds = 0.2;
+        clean.audibleEndSeconds = clean.durationSeconds - 0.3;
+        TrackInfo small = makeTrackInfo(clean, -1.0, -1.0, true);
+        CHECK(small.trimStartSeconds == 0.0 && small.trimEndSeconds == 0.0, "silence shorter than 0.3 s at the start / 0.5 s at the end is not worth cutting");
+        SongAnalysis blank = m;
+        blank.hasAudibleRange = false;
+        CHECK(makeTrackInfo(blank, -1.0, -1.0, true).trimEndSeconds == 0.0 && std::isnan(makeTrackInfo(q, -1.0, -1.0, true).loudnessLufs), "no audible range: no trim; an unmeasured loudness stays unmeasured (NaN)");
+    }
     SongAnalysis an[3];
     const Raw *raws[3] = {&a, &b, &c};
     std::vector<TrackInfo> infos;

@@ -7,7 +7,10 @@ import '../../../../core/error/result.dart';
 import '../../../../core/usecase/usecase.dart';
 import '../../../library/domain/entities/track.dart';
 import '../../../library/domain/usecases/get_all_tracks_usecase.dart';
+import '../../domain/entities/deck_effect.dart';
+import '../../domain/entities/beat_grid.dart';
 import '../../domain/entities/deck_id.dart';
+import '../../domain/entities/hot_cues.dart';
 import '../../domain/entities/deck_page.dart';
 import '../../domain/entities/dj_limits.dart';
 import '../../domain/entities/eq_band.dart';
@@ -30,6 +33,10 @@ import '../../domain/usecases/set_deck_rate_usecase.dart';
 import '../../domain/usecases/prepare_sfx_usecase.dart';
 import '../../domain/usecases/clear_deck_loop_usecase.dart';
 import '../../domain/usecases/get_deck_position_usecase.dart';
+import '../../domain/usecases/load_hot_cues_usecase.dart';
+import '../../domain/usecases/set_deck_effect_usecase.dart';
+import '../../domain/usecases/unload_deck_usecase.dart';
+import '../../domain/usecases/save_hot_cues_usecase.dart';
 import '../../domain/usecases/set_deck_filter_usecase.dart';
 import '../../domain/usecases/set_deck_loop_usecase.dart';
 import '../../domain/usecases/set_deck_reverse_usecase.dart';
@@ -67,6 +74,10 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     required SetEqGainUseCase setEqGain,
     required SetEqKillUseCase setEqKill,
     required SetDeckFilterUseCase setDeckFilter,
+    required SetDeckEffectUseCase setDeckEffect,
+    required UnloadDeckUseCase unloadDeck,
+    required LoadHotCuesUseCase loadHotCues,
+    required SaveHotCuesUseCase saveHotCues,
     required SetDeckLoopUseCase setDeckLoop,
     required ClearDeckLoopUseCase clearDeckLoop,
     required GetDeckPositionUseCase getDeckPosition,
@@ -93,6 +104,10 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
         _setEqGain = setEqGain,
         _setEqKill = setEqKill,
         _setDeckFilter = setDeckFilter,
+        _setDeckEffect = setDeckEffect,
+        _unloadDeck = unloadDeck,
+        _loadHotCues = loadHotCues,
+        _saveHotCues = saveHotCues,
         _setDeckLoop = setDeckLoop,
         _clearDeckLoop = clearDeckLoop,
         _getDeckPosition = getDeckPosition,
@@ -116,6 +131,9 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     on<DjEqChanged>(_onEqChanged);
     on<DjEqKillToggled>(_onEqKillToggled);
     on<DjFilterChanged>(_onFilterChanged);
+    on<DjEffectChanged>(_onEffectChanged);
+    on<DjQuantizeToggled>(_onQuantizeToggled);
+    on<DjDeckEjected>(_onDeckEjected);
     on<DjDeckPageSelected>(_onDeckPageSelected);
     on<DjCuePressed>(_onCuePressed);
     on<DjCueClearModeToggled>(_onCueClearModeToggled);
@@ -151,6 +169,10 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
   final SetEqGainUseCase _setEqGain;
   final SetEqKillUseCase _setEqKill;
   final SetDeckFilterUseCase _setDeckFilter;
+  final SetDeckEffectUseCase _setDeckEffect;
+  final UnloadDeckUseCase _unloadDeck;
+  final LoadHotCuesUseCase _loadHotCues;
+  final SaveHotCuesUseCase _saveHotCues;
   final SetDeckLoopUseCase _setDeckLoop;
   final ClearDeckLoopUseCase _clearDeckLoop;
   final GetDeckPositionUseCase _getDeckPosition;
@@ -271,10 +293,14 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
                   track: event.track,
                   analysis: data,
                   bpmOctave: 0,
+                  // The previous song's cues do not belong to this one.
+                  cues: const HotCues(),
                   isLoading: false,
                 ),
           ),
         );
+        await _pushEffectTempo(event.deck, emit);
+        await _restoreCues(event.deck, event.track.id, emit);
       case Error<TrackAnalysis>(:final failure):
         emit(
           state
@@ -371,6 +397,7 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
       ),
       emit,
     );
+    await _pushEffectTempo(event.deck, emit);
   }
 
   Future<void> _onCrossfaderMoved(
@@ -512,6 +539,45 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     );
   }
 
+  Future<void> _onEffectChanged(
+    DjEffectChanged event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState deck = state.deck(event.deck);
+    emit(state.withDeck(event.deck, deck.copyWith(effect: event.settings)));
+    _emitIfFailed(
+      await _setDeckEffect(
+        SetDeckEffectParams(
+          deck: event.deck,
+          settings: event.settings,
+          bpm: deck.playingBpm,
+        ),
+      ),
+      emit,
+    );
+  }
+
+  /// An echo is timed to the beat, so it follows the deck's tempo: when the
+  /// speed, the x2 / /2 correction or the song changes, the echo time is
+  /// worked out again. Nothing else needs it.
+  Future<void> _pushEffectTempo(
+    DeckId deck,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState view = state.deck(deck);
+    if (!view.effect.enabled || view.effect.type != DeckEffectType.echo) return;
+    _emitIfFailed(
+      await _setDeckEffect(
+        SetDeckEffectParams(
+          deck: deck,
+          settings: view.effect,
+          bpm: view.playingBpm,
+        ),
+      ),
+      emit,
+    );
+  }
+
   void _onDeckPageSelected(
     DjDeckPageSelected event,
     Emitter<DjStudioState> emit,
@@ -543,12 +609,9 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     if (!deck.hasTrack) return;
 
     if (deck.cueClearMode) {
-      emit(
-        state.withDeck(
-          event.deck,
-          deck.copyWith(cues: deck.cues.withSlot(event.slot, null)),
-        ),
-      );
+      final HotCues cleared = deck.cues.withSlot(event.slot, null);
+      emit(state.withDeck(event.deck, deck.copyWith(cues: cleared)));
+      await _persistCues(deck.track!.id, cleared, emit);
       return;
     }
 
@@ -561,12 +624,10 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
       switch (position) {
         case Success<Duration>(:final data):
           final DjDeckViewState latest = state.deck(event.deck);
-          emit(
-            state.withDeck(
-              event.deck,
-              latest.copyWith(cues: latest.cues.withSlot(event.slot, data)),
-            ),
-          );
+          final Duration where = _onTheBeat(latest, data);
+          final HotCues updated = latest.cues.withSlot(event.slot, where);
+          emit(state.withDeck(event.deck, latest.copyWith(cues: updated)));
+          await _persistCues(deck.track!.id, updated, emit);
         case Error<Duration>(:final failure):
           emit(state.copyWith(failure: failure));
       }
@@ -582,6 +643,64 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
       await _yieldMainPlayer(emit);
       _emitIfFailed(await _playDeck(PlayDeckParams(deck: event.deck)), emit);
     }
+  }
+
+  Future<void> _onDeckEjected(
+    DjDeckEjected event,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final DjDeckViewState deck = state.deck(event.deck);
+    if (!deck.hasTrack || deck.isLoading) return;
+    if (deck.isPlaying) {
+      // Let the deck fade out first (5 ms), so the eject does not click.
+      _emitIfFailed(await _pauseDeck(PauseDeckParams(deck: event.deck)), emit);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    emit(state.withDeck(event.deck, state.deck(event.deck).ejected()));
+    _emitIfFailed(await _unloadDeck(UnloadDeckParams(deck: event.deck)), emit);
+  }
+
+  void _onQuantizeToggled(
+    DjQuantizeToggled event,
+    Emitter<DjStudioState> emit,
+  ) {
+    final DjDeckViewState deck = state.deck(event.deck);
+    emit(state.withDeck(event.deck, deck.copyWith(quantize: !deck.quantize)));
+  }
+
+  /// [position], moved to the nearest beat when the deck's quantize is on and
+  /// its beats are known - otherwise exactly where it is.
+  Duration _onTheBeat(DjDeckViewState deck, Duration position) {
+    final BeatGrid? grid = deck.beatGrid;
+    if (!deck.quantize || grid == null) return position;
+    return grid.snap(position, limit: deck.duration);
+  }
+
+  /// Brings back the cues saved with the song that was just loaded.
+  Future<void> _restoreCues(
+    DeckId deck,
+    String trackId,
+    Emitter<DjStudioState> emit,
+  ) async {
+    final Result<HotCues> saved =
+        await _loadHotCues(LoadHotCuesParams(trackId: trackId));
+    if (saved case Success<HotCues>(:final data)) {
+      final DjDeckViewState latest = state.deck(deck);
+      // Another song may have been loaded while this was being read.
+      if (latest.track?.id != trackId) return;
+      emit(state.withDeck(deck, latest.copyWith(cues: data)));
+    }
+  }
+
+  Future<void> _persistCues(
+    String trackId,
+    HotCues cues,
+    Emitter<DjStudioState> emit,
+  ) async {
+    _emitIfFailed(
+      await _saveHotCues(SaveHotCuesParams(trackId: trackId, cues: cues)),
+      emit,
+    );
   }
 
   Future<void> _onLoopRequested(
@@ -611,19 +730,20 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
         final Duration length = Duration(
           microseconds: (event.beats * 60.0 / bpm * 1000000).round(),
         );
+        final Duration start = _onTheBeat(state.deck(event.deck), data);
         emit(
           state.withDeck(
             event.deck,
             state.deck(event.deck).copyWith(
                   loopBeats: event.beats,
-                  loopStart: data,
+                  loopStart: start,
                   loopLength: length,
                 ),
           ),
         );
         _emitIfFailed(
           await _setDeckLoop(
-            SetDeckLoopParams(deck: event.deck, start: data, length: length),
+            SetDeckLoopParams(deck: event.deck, start: start, length: length),
           ),
           emit,
         );
@@ -655,15 +775,16 @@ class DjStudioBloc extends Bloc<DjStudioEvent, DjStudioState> {
     );
   }
 
-  void _onBpmOctaveShifted(
+  Future<void> _onBpmOctaveShifted(
     DjBpmOctaveShifted event,
     Emitter<DjStudioState> emit,
-  ) {
+  ) async {
     final DjDeckViewState deck = state.deck(event.deck);
     int shifted = deck.bpmOctave + event.shift;
     if (shifted > 1) shifted = 1;
     if (shifted < -1) shifted = -1;
     emit(state.withDeck(event.deck, deck.copyWith(bpmOctave: shifted)));
+    await _pushEffectTempo(event.deck, emit);
   }
 
   /// One-shot tempo match: sets this deck's speed so its tempo equals the

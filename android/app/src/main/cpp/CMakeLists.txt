@@ -10,10 +10,12 @@ add_library(djaudioengine SHARED
     bpm_detector.cpp
     sfx_synth.cpp
     dj_filters.cpp
+    dj_effects.cpp
     waveform.cpp
     mix_plan.cpp
     mix_renderer.cpp
     mix_job.cpp
+    song_metrics.cpp
     wav_writer.cpp
     dj_mixer_core.cpp
     dj_audio_engine.cpp

@@ -4,13 +4,14 @@ import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/mix_limits.dart';
 import '../../domain/entities/mix_progress.dart';
 import '../../domain/entities/mix_settings.dart';
+import '../../domain/entities/mix_song.dart';
 
 enum MixPhase { editing, working, done, failed }
 
 class MixCreatorState extends Equatable {
   const MixCreatorState({
     this.availableTracks = const <Track>[],
-    this.songs = const <Track>[],
+    this.songs = const <MixSong>[],
     this.settings = const MixSettings(),
     this.phase = MixPhase.editing,
     this.progress,
@@ -22,7 +23,7 @@ class MixCreatorState extends Equatable {
   final List<Track> availableTracks;
 
   /// The songs of the mix, in play order.
-  final List<Track> songs;
+  final List<MixSong> songs;
   final MixSettings settings;
   final MixPhase phase;
 
@@ -43,7 +44,7 @@ class MixCreatorState extends Equatable {
 
   MixCreatorState copyWith({
     List<Track>? availableTracks,
-    List<Track>? songs,
+    List<MixSong>? songs,
     MixSettings? settings,
     MixPhase? phase,
     MixProgress? progress,
@@ -66,7 +67,7 @@ class MixCreatorState extends Equatable {
   MixCreatorState backToEditing({required bool clearSongs}) {
     return MixCreatorState(
       availableTracks: availableTracks,
-      songs: clearSongs ? const <Track>[] : songs,
+      songs: clearSongs ? const <MixSong>[] : songs,
       settings: settings,
     );
   }

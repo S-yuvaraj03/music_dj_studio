@@ -182,6 +182,18 @@ void DjMixerCore::seek(int deckIndex, double positionSeconds) {
     }
 }
 
+void DjMixerCore::setTrim(int deckIndex, float trim) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount || !std::isfinite(trim)) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].trim = std::clamp(trim, 0.0f, 8.0f);
+}
+
+void DjMixerCore::setEffect(int deckIndex, int type, float param, float amount, bool enabled) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDecks[deckIndex].effect.set(type, param, amount, enabled);
+}
+
 void DjMixerCore::setGain(int deckIndex, float gain) {
     if (deckIndex < 0 || deckIndex >= kDeckCount) return;
     std::lock_guard<std::mutex> lock(mMutex);
@@ -431,22 +443,34 @@ void DjMixerCore::stopAll() {
     mMasterLevel[0] = mMasterLevel[1] = 0.0f;
     mClipHold = 0.0f;
     for (auto &deck : mDecks) {
-        deck.isPlaying = false;
-        deck.buffer.clear();
-        deck.readPosition = 0.0;
-        deck.appliedTransport = 0.0f;
-        deck.seekTarget = -1.0;
-        deck.analysis = BpmResult();
-        deck.waveform = std::vector<float>();  // frees the memory
-        deck.loopActive = false;
-        deck.fx.engaged = false;
-        deck.fx.wet = 0.0f;
-        deck.fx.filterWasOn = false;
-        deck.reverse = false;
-        deck.glide = Deck::Glide::None;
-        deck.backspinDecelerating = false;
-        deck.slew = kSlewNormal;
+        clearSong(deck);
+        deck.effect.stop();
     }
+}
+
+void DjMixerCore::clearSong(Deck &deck) {
+    deck.isPlaying = false;
+    std::vector<float>().swap(deck.buffer);  // frees the memory (clear() would keep it)
+    deck.readPosition = 0.0;
+    deck.appliedTransport = 0.0f;
+    deck.seekTarget = -1.0;
+    deck.analysis = BpmResult();
+    std::vector<float>().swap(deck.waveform);
+    deck.loopActive = false;
+    deck.fx.engaged = false;
+    deck.fx.wet = 0.0f;
+    deck.fx.filterWasOn = false;
+    deck.reverse = false;
+    deck.glide = Deck::Glide::None;
+    deck.backspinDecelerating = false;
+    deck.slew = kSlewNormal;
+}
+
+void DjMixerCore::unloadTrack(int deckIndex) {
+    if (deckIndex < 0 || deckIndex >= kDeckCount) return;
+    std::lock_guard<std::mutex> lock(mMutex);
+    clearSong(mDecks[deckIndex]);
+    mDeckLevel[deckIndex][0] = mDeckLevel[deckIndex][1] = 0.0f;
 }
 
 namespace {
@@ -593,6 +617,23 @@ void DjMixerCore::renderChunk(float *out, int32_t numFrames) {
             // deck also forgets a brake / backspin that was in progress.
             mDeckLevel[deckIdx][0] *= meterDecay;  // silent: the meter just falls
             mDeckLevel[deckIdx][1] *= meterDecay;
+            if (deck.effect.active()) {
+                // Nothing plays, but the effect may still be ringing (echoes,
+                // reverb): pausing a deck must not cut them off.
+                float *tail = mScratch.data();
+                std::memset(tail, 0, sizeof(float) * numFrames * kChannelCount);
+                deck.effect.process(tail, numFrames);
+                float tailLeft = 0.0f;
+                float tailRight = 0.0f;
+                for (int32_t i = 0; i < numFrames; ++i) {
+                    out[2 * i] += tail[2 * i];
+                    out[2 * i + 1] += tail[2 * i + 1];
+                    tailLeft = std::max(tailLeft, std::fabs(tail[2 * i]));
+                    tailRight = std::max(tailRight, std::fabs(tail[2 * i + 1]));
+                }
+                mDeckLevel[deckIdx][0] = std::max(mDeckLevel[deckIdx][0], tailLeft);
+                mDeckLevel[deckIdx][1] = std::max(mDeckLevel[deckIdx][1], tailRight);
+            }
             deck.appliedGain = targetGain;
             deck.glide = Deck::Glide::None;
             deck.backspinDecelerating = false;
@@ -732,6 +773,7 @@ void DjMixerCore::renderChunk(float *out, int32_t numFrames) {
             hitStart = true;
         }
         applyDeckFx(deck, scratch, numFrames, blockSeconds);
+        deck.effect.process(scratch, numFrames);  // send effect: after volume, crossfader and EQ
         float peakLeft = 0.0f;
         float peakRight = 0.0f;
         for (int32_t i = 0; i < numFrames; ++i) {

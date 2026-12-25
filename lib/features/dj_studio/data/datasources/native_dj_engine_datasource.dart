@@ -198,6 +198,29 @@ class NativeDjEngineDataSource {
         <String, dynamic>{'deckIndex': deckIndex, 'value': value},
       );
 
+  Future<void> unloadTrack(int deckIndex) => _channel.invokeMethod<void>(
+        'unloadTrack',
+        <String, dynamic>{'deckIndex': deckIndex},
+      );
+
+  Future<void> setEffect(
+    int deckIndex,
+    int type,
+    double param,
+    double amount,
+    bool enabled,
+  ) =>
+      _channel.invokeMethod<void>(
+        'setEffect',
+        <String, dynamic>{
+          'deckIndex': deckIndex,
+          'type': type,
+          'param': param,
+          'amount': amount,
+          'enabled': enabled,
+        },
+      );
+
   Future<void> setLoop(
     int deckIndex,
     Duration start,

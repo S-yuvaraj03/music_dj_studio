@@ -19,6 +19,16 @@ constexpr double kMinSoloSeconds = 1.0;
 // A deck's EQ / filter are put back to neutral this long after it is paused
 // (after its fade-out), so it is clean when it is next used.
 constexpr double kResetDelaySeconds = 0.05;
+// A trimmed part shorter than this is not a usable trim: the whole song is used.
+constexpr double kMinRegionSeconds = 4.0;
+// A song cut by less than this at its start / end gets no fade.
+constexpr double kStartFadeWorthwhileSeconds = 0.3;
+constexpr double kEndFadeWorthwhileSeconds = 0.5;
+
+struct Region {
+    double start;
+    double end;
+};
 
 Event make(double time, EventType type, int deck) {
     Event e;
@@ -26,6 +36,31 @@ Event make(double time, EventType type, int deck) {
     e.type = type;
     e.deck = deck;
     return e;
+}
+
+Region regionOf(const TrackInfo &t) {
+    double start = std::isfinite(t.trimStartSeconds)
+                           ? std::clamp(t.trimStartSeconds, 0.0, t.durationSeconds)
+                           : 0.0;
+    double end = (std::isfinite(t.trimEndSeconds) && t.trimEndSeconds > 0.0)
+                         ? std::min(t.trimEndSeconds, t.durationSeconds)
+                         : t.durationSeconds;
+    if (end - start < kMinRegionSeconds) {  // not a usable trim: use the whole song
+        start = 0.0;
+        end = t.durationSeconds;
+    }
+    return {start, end};
+}
+
+/// The fixed gain that brings a song to the target loudness - within the
+/// boost / cut limits, and never so much that its loudest sample passes the
+/// ceiling. 1.0 when levelling is off or the song was not measured.
+double levellingGain(const TrackInfo &t, const Settings &s) {
+    if (!s.normalizeLoudness || !std::isfinite(t.loudnessLufs)) return 1.0;
+    const double db = std::clamp(s.targetLufs - t.loudnessLufs, -std::fabs(s.maxCutDb), std::fabs(s.maxBoostDb));
+    double gain = std::pow(10.0, db / 20.0);
+    if (t.samplePeak > 1e-6) gain = std::min(gain, s.peakCeiling / t.samplePeak);
+    return gain;
 }
 
 }  // namespace
@@ -41,7 +76,16 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
     plan.trackStart.assign(n, 0.0);
     plan.trackEnd.assign(n, 0.0);
     plan.trackRate.assign(n, 1.0);
-    std::vector<double> startPosition(n, 0.0);
+    std::vector<Region> regions;
+    for (const TrackInfo &t : tracks) {
+        const Region r = regionOf(t);
+        regions.push_back(r);
+        plan.trackRegionStart.push_back(r.start);
+        plan.trackRegionEnd.push_back(r.end);
+        plan.trackTrim.push_back(levellingGain(t, settings));
+    }
+    std::vector<double> startPosition(n, 0.0);  // where in its own time each song starts
+    startPosition[0] = regions[0].start;
 
     auto add = [&plan](const Event &e) { plan.events.push_back(e); };
     auto setCrossfader = [&](double t, double position, int curve) {
@@ -61,6 +105,16 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
         e.flag = kill;
         add(e);
     };
+    auto setTrim = [&](double t, int deck, double gain) {
+        Event e = make(t, EventType::kSetTrim, deck);
+        e.value = gain;
+        add(e);
+    };
+    auto setDeckGain = [&](double t, int deck, double gain) {
+        Event e = make(t, EventType::kSetGain, deck);
+        e.value = gain;
+        add(e);
+    };
     auto neutralize = [&](double t, int deck) {
         for (int band = 0; band < DjMixerCore::kEqBandCount; ++band) {
             setKill(t, deck, band, false);
@@ -78,13 +132,23 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
                               ? DjMixerCore::kCurveFullCenter
                               : DjMixerCore::kCurveEqualPower;
 
-    // The first song starts the mix, on deck A, with the crossfader on its side.
+    // The first song starts the mix, on deck A, with the crossfader on its
+    // side - fading in if it starts part-way into the song.
     {
+        setTrim(0.0, 0, plan.trackTrim[0]);
+        const bool fadeIn = regions[0].start > kStartFadeWorthwhileSeconds && settings.startFadeSeconds > 0.0;
+        if (fadeIn) setDeckGain(0.0, 0, 0.0);
         Event load = make(0.0, EventType::kLoad, 0);
         load.track = 0;
-        load.startPosition = 0.0;
+        load.startPosition = regions[0].start;
         add(load);
         setCrossfader(0.0, 0.0, curve);
+        if (fadeIn) {
+            const int steps = std::max(1, static_cast<int>(std::ceil(settings.startFadeSeconds / kStepSeconds)));
+            for (int s = 1; s <= steps; ++s) {
+                setDeckGain(settings.startFadeSeconds * s / steps, 0, static_cast<double>(s) / steps);
+            }
+        }
     }
 
     double lastTransitionLength = 0.0;  // the transition that brought the current song in
@@ -92,18 +156,19 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
     for (size_t i = 0; i + 1 < n; ++i) {
         const TrackInfo &out = tracks[i];
         const TrackInfo &in = tracks[i + 1];
+        const Region &inRegion = regions[i + 1];
         const int outDeck = static_cast<int>(i % 2);
         const int inDeck = 1 - outDeck;
         const double outStart = plan.trackStart[i];
         const double outRate = plan.trackRate[i];
-        const double outEnd = outStart + (out.durationSeconds - startPosition[i]) / outRate;
+        const double outEnd = outStart + (regions[i].end - startPosition[i]) / outRate;
         plan.trackEnd[i] = outEnd;
         const double played = outEnd - outStart;
 
         // How long the transition can be.
         double length = std::clamp(settings.transitionSeconds, kMinTransitionSeconds,
                                    kMaxTransitionSeconds);
-        length = std::min({length, kMaxShareOfTrack * in.durationSeconds,
+        length = std::min({length, kMaxShareOfTrack * (inRegion.end - inRegion.start),
                            kMaxShareOfTrack * played});
         length = std::max(length, 0.2);
 
@@ -123,7 +188,7 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
         double start = desired;
         double rate = 1.0;
         double octave = 1.0;
-        double incomingStart = 0.0;
+        double incomingStart = inRegion.start;
         bool matched = false;
         const bool outKnown = out.bpm > 0.0 && out.bpmConfidence >= settings.minTempoConfidence;
         const bool inKnown = in.bpm > 0.0 && in.bpmConfidence >= settings.minTempoConfidence;
@@ -150,12 +215,20 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
                 double beat = firstBeat + std::round((desired - firstBeat) / period) * period;
                 while (beat < lo - 1e-9) beat += period;
                 while (beat > hi + 1e-9 && beat - period >= lo - 1e-9) beat -= period;
-                if (beat >= lo - 1e-9 && beat <= hi + 1e-9) {
+
+                // The incoming song starts on its own first beat at or after
+                // the start of the part that is used.
+                const double inPeriod = 60.0 / in.bpm;
+                double inBeat = in.firstBeatSeconds +
+                                std::ceil((inRegion.start - in.firstBeatSeconds) / inPeriod - 1e-9) * inPeriod;
+                while (inBeat < 0.0) inBeat += inPeriod;
+
+                if (beat >= lo - 1e-9 && beat <= hi + 1e-9 && inBeat < inRegion.end - 2.0) {
                     matched = true;
                     start = beat;
                     rate = bestRate;
                     octave = bestOctave;
-                    incomingStart = in.firstBeatSeconds;  // start on the incoming song's first beat
+                    incomingStart = inBeat;
                 }
             }
         }
@@ -184,6 +257,7 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
             e.value = rate;
             add(e);
         }
+        setTrim(start, inDeck, plan.trackTrim[i + 1]);
         if (settings.style == TransitionStyle::kBassSwap) {
             setKill(start, inDeck, DjMixerCore::kEqLow, true);
         } else if (settings.style == TransitionStyle::kFilterSweep) {
@@ -223,8 +297,24 @@ Plan planMix(const std::vector<TrackInfo> &tracks, const Settings &settings) {
 
     const size_t last = n - 1;
     plan.trackEnd[last] =
-            plan.trackStart[last] +
-            (tracks[last].durationSeconds - startPosition[last]) / plan.trackRate[last];
+            plan.trackStart[last] + (regions[last].end - startPosition[last]) / plan.trackRate[last];
+
+    // A last song that is cut short fades out and stops, instead of ending in
+    // the middle of a note.
+    if (regions[last].end < tracks[last].durationSeconds - kEndFadeWorthwhileSeconds) {
+        const int deck = static_cast<int>(last % 2);
+        const double playedLast = plan.trackEnd[last] - plan.trackStart[last];
+        const double fade = std::min(std::max(0.0, settings.endFadeSeconds), 0.5 * playedLast);
+        if (fade > 0.0) {
+            const int steps = std::max(1, static_cast<int>(std::ceil(fade / kStepSeconds)));
+            for (int s = 0; s <= steps; ++s) {
+                setDeckGain(plan.trackEnd[last] - fade + fade * s / steps, deck,
+                            1.0 - static_cast<double>(s) / steps);
+            }
+        }
+        add(make(plan.trackEnd[last], EventType::kPause, deck));
+    }
+
     plan.totalSeconds = plan.trackEnd[last] + std::max(0.0, settings.tailSeconds);
 
     std::stable_sort(plan.events.begin(), plan.events.end(),

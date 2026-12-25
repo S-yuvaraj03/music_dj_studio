@@ -1293,6 +1293,168 @@ int main() {
         CHECK(e.getWaveform(0).size() == 100 * 2, "...and fills in the waveform");
     }
 
+    std::printf("\n=== deck effects in the engine ===\n");
+    {
+        char message[200];
+        auto fmt = [&message](const char *f, double a) { std::snprintf(message, sizeof message, f, a); return static_cast<const char *>(message); };
+        auto burstTrack = [&](int totalFrames) {
+            std::vector<float> t(static_cast<size_t>(totalFrames) * 2, 0.0f);
+            const auto burst = sineHz(4800, 440.0, 0.5);  // 0.1 s of sound, then silence
+            std::copy(burst.begin(), burst.end(), t.begin());
+            return t;
+        };
+        auto renderSeconds = [](DjMixerCore &e, double seconds) {
+            std::vector<float> all;
+            const int blocks = static_cast<int>(seconds * kSr / kBlock);
+            for (int i = 0; i < blocks; ++i) { const auto b = pull(e); all.insert(all.end(), b.begin(), b.end()); }
+            return all;
+        };
+        auto rmsBetween = [](const std::vector<float> &v, double fromS, double toS) {
+            double sum = 0; size_t n = 0;
+            for (size_t i = static_cast<size_t>(fromS * kSr); i < static_cast<size_t>(toS * kSr) && 2 * i < v.size(); ++i) { sum += static_cast<double>(v[2 * i]) * v[2 * i]; ++n; }
+            return n ? std::sqrt(sum / static_cast<double>(n)) : 0.0;
+        };
+        auto prepare = [&](DjMixerCore &e, int deck) {
+            const auto track = burstTrack(6 * kSr);
+            e.loadTrack(deck, track.data(), track.size(), kSr, 2);
+            e.setCrossfader(deck == 0 ? 0.0f : 1.0f, DjMixerCore::kCurveLinear);
+        };
+
+        {
+            DjMixerCore withFx, plain;
+            prepare(withFx, 0); prepare(plain, 0);
+            withFx.setEffect(0, 0, 0.2f, 0.8f, true);   // echo, 0.2 s
+            const auto y = renderSeconds(withFx, 1.0), r = renderSeconds(plain, 1.0);
+            CHECK(rmsBetween(r, 0.22, 0.28) == 0.0 && rmsBetween(y, 0.22, 0.28) > 0.05,
+                  "an echo of 0.2 s: a 0.1 s burst is heard again at 0.2-0.3 s (without the effect that moment is silent)");
+            bool sameBefore = true;
+            for (size_t i = 0; i < static_cast<size_t>(0.15 * kSr) * 2; ++i) if (y[i] != r[i]) sameBefore = false;
+            CHECK(sameBefore, "...and before the first echo arrives the sound is bit-exact the same as without the effect");
+        }
+        {
+            DjMixerCore off, plain;
+            prepare(off, 0); prepare(plain, 0);
+            off.setEffect(0, 1, 0.9f, 1.0f, false);   // a reverb that is set up but not switched on
+            CHECK(renderSeconds(off, 1.0) == renderSeconds(plain, 1.0), "an effect that is set up but switched off changes nothing (bit-exact)");
+        }
+        {   // pausing must not cut the echoes
+            DjMixerCore e;
+            prepare(e, 0);
+            e.setEffect(0, 0, 0.3f, 0.9f, true);
+            renderSeconds(e, 0.15);
+            e.pause(0);
+            const auto after = renderSeconds(e, 2.0);
+            double tailLevel[DjMixerCore::kLevelValueCount];
+            e.getLevels(tailLevel);
+            CHECK(rmsBetween(after, 0.5, 0.6) > 0.02, fmt("the deck is paused at 0.15 s, yet the echo due at 0.6 s still sounds (%.3f rms)", rmsBetween(after, 0.5, 0.6)));
+            renderSeconds(e, 25.0);
+            CHECK(allZero(pull(e)), "the tail dies away completely, and then the output is exactly silent again");
+        }
+        {   // pulling the fader away must not cut them either
+            DjMixerCore e;
+            prepare(e, 0);
+            e.setEffect(0, 0, 0.2f, 0.9f, true);
+            renderSeconds(e, 0.12);
+            e.setCrossfader(1.0f, DjMixerCore::kCurveLinear);   // deck A's fader goes to nothing
+            const auto after = renderSeconds(e, 1.0);
+            CHECK(rmsBetween(after, 0.3, 0.38) > 0.02, fmt("the crossfader is pulled away at 0.12 s, the echo due at 0.4 s is still heard (%.3f rms)", rmsBetween(after, 0.3, 0.38)));
+        }
+        {   // the other deck is not touched
+            DjMixerCore a, b;
+            prepare(a, 1); prepare(b, 1);
+            a.setEffect(0, 1, 0.9f, 1.0f, true);       // reverb on deck A, which has no song
+            CHECK(renderSeconds(a, 1.0) == renderSeconds(b, 1.0), "an effect on deck A (no song) leaves deck B's sound bit-exact");
+        }
+        {   // stopAll
+            DjMixerCore e;
+            prepare(e, 0);
+            e.setEffect(0, 1, 0.9f, 1.0f, true);
+            renderSeconds(e, 0.3);
+            e.stopAll();
+            CHECK(allZero(pull(e)) && allZero(pull(e)), "stopAll silences the effect tail at once");
+        }
+        {   // bad calls
+            DjMixerCore e;
+            prepare(e, 0);
+            e.setEffect(-1, 0, 0.2f, 0.5f, true);
+            e.setEffect(2, 0, 0.2f, 0.5f, true);
+            e.setEffect(0, 77, std::nanf(""), std::nanf(""), true);
+            const auto y = renderSeconds(e, 0.5);
+            bool finite = true;
+            for (float v : y) if (!std::isfinite(v)) finite = false;
+            CHECK(finite, "a bad deck index, an unknown effect and NaN values are ignored safely");
+        }
+    }
+
+    std::printf("\n=== eject (unloadTrack) ===\n");
+    {
+        char message[200];
+        auto fmt = [&message](const char *f, double a) { std::snprintf(message, sizeof message, f, a); return static_cast<const char *>(message); };
+        const auto tone = sineHz(4 * kSr, 440.0, 0.5);
+        {
+            DjMixerCore e;
+            e.loadTrack(0, tone.data(), tone.size(), kSr, 2);
+            e.setCrossfader(0.0f, DjMixerCore::kCurveLinear);
+            for (int i = 0; i < 10; ++i) pull(e);
+            CHECK(!allZero(pull(e)), "a deck with a song makes sound");
+            e.unloadTrack(0);
+            CHECK(allZero(pull(e)) && allZero(pull(e)), "after eject the deck is silent at once");
+            CHECK(stateOf(e, 0).dur == 0.0 && stateOf(e, 0).pos == 0.0 && stateOf(e, 0).playing == 0.0, "...and reports no song: length 0, position 0, not playing");
+            double analysis[DjMixerCore::kAnalysisValuesPerDeck];
+            e.getTrackAnalysis(0, analysis);
+            CHECK(e.getWaveform(0).empty() && analysis[0] == 0.0, "...with no waveform and no tempo left over");
+            e.loadTrack(0, tone.data(), tone.size(), kSr, 2);
+            for (int i = 0; i < 10; ++i) pull(e);
+            CHECK(!allZero(pull(e)) && stateOf(e, 0).dur > 3.9, "a new song can be loaded onto the ejected deck and plays");
+        }
+        {   // the other deck does not notice
+            DjMixerCore a, b;
+            a.loadTrack(1, tone.data(), tone.size(), kSr, 2);
+            b.loadTrack(1, tone.data(), tone.size(), kSr, 2);
+            a.loadTrack(0, tone.data(), tone.size(), kSr, 2);
+            a.setCrossfader(0.5f, DjMixerCore::kCurveEqualPower);
+            b.setCrossfader(0.5f, DjMixerCore::kCurveEqualPower);
+            for (int i = 0; i < 4; ++i) { pull(a); pull(b); }
+            a.unloadTrack(0);
+            pull(a); pull(b);   // the ejected deck's own fade-out block
+            bool same = true;
+            for (int i = 0; i < 20; ++i) if (pull(a) != pull(b)) same = false;
+            CHECK(same, "ejecting deck A leaves deck B's sound bit-exact (20 blocks compared)");
+        }
+        {   // an echo already in flight keeps ringing
+            std::vector<float> burst(static_cast<size_t>(6 * kSr) * 2, 0.0f);
+            const auto b = sineHz(4800, 440.0, 0.5);
+            std::copy(b.begin(), b.end(), burst.begin());
+            DjMixerCore e;
+            e.loadTrack(0, burst.data(), burst.size(), kSr, 2);
+            e.setCrossfader(0.0f, DjMixerCore::kCurveLinear);
+            e.setEffect(0, 0, 0.3f, 0.9f, true);
+            for (int i = 0; i < static_cast<int>(0.15 * kSr / kBlock); ++i) pull(e);
+            e.unloadTrack(0);
+            double sum = 0; size_t n = 0;
+            const int blocks = static_cast<int>(1.0 * kSr / kBlock);
+            for (int i = 0; i < blocks; ++i) {
+                const auto v = pull(e);
+                const double t = (0.15 * kSr + (i + 0.5) * kBlock) / kSr;   // seconds from the start
+                if (t > 0.55 && t < 0.65) for (size_t f = 0; f < v.size(); f += 2) { sum += static_cast<double>(v[f]) * v[f]; ++n; }
+            }
+            const double rms = n ? std::sqrt(sum / static_cast<double>(n)) : 0.0;
+            CHECK(rms > 0.02, fmt("the deck is ejected at 0.15 s, yet the echo due at 0.6 s still sounds (%.3f rms)", rms));
+        }
+        {   // bad and repeated calls
+            DjMixerCore e;
+            e.loadTrack(0, tone.data(), tone.size(), kSr, 2);
+            e.unloadTrack(-1);
+            e.unloadTrack(2);
+            e.unloadTrack(0);
+            e.unloadTrack(0);
+            e.unloadTrack(1);   // a deck that never had a song
+            bool finite = true;
+            for (int i = 0; i < 20; ++i) for (float v : pull(e)) if (!std::isfinite(v)) finite = false;
+            CHECK(finite && stateOf(e, 0).dur == 0.0, "a bad deck index, ejecting twice, and ejecting an empty deck are all harmless");
+        }
+    }
+
     std::printf("\n%s (%d failure%s)\n", g_failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED",
                 g_failures, g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;

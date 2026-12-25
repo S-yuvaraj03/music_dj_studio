@@ -8,4 +8,7 @@ enum DeckPage {
 
   /// Hot cues and beat loops.
   cues,
+
+  /// The deck's echo / reverb / flanger.
+  effects,
 }

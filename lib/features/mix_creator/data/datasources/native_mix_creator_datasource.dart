@@ -57,16 +57,24 @@ class NativeMixCreatorDataSource {
   Future<void> start({
     required List<String> paths,
     required List<String> titles,
+    required List<double> trimStarts,
+    required List<double> trimEnds,
     required int style,
     required double transitionSeconds,
     required bool beatMatch,
+    required bool normalize,
+    required bool autoTrim,
   }) {
     return _channel.invokeMethod<void>('startMix', <String, Object>{
       'paths': paths,
       'titles': titles,
+      'trimStarts': trimStarts,
+      'trimEnds': trimEnds,
       'style': style,
       'transitionSeconds': transitionSeconds,
       'beatMatch': beatMatch,
+      'normalize': normalize,
+      'autoTrim': autoTrim,
     });
   }
 

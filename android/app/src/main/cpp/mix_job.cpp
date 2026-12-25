@@ -5,6 +5,7 @@
 #include "bpm_detector.h"
 #include "dj_mixer_core.h"
 #include "mix_renderer.h"
+#include "song_metrics.h"
 #include "wav_writer.h"
 
 namespace mix {
@@ -45,7 +46,43 @@ bool analyzeSong(const float *pcm, size_t sampleCount, int sampleRate, int chann
     out.bpm = tempo.bpm;
     out.confidence = tempo.confidence;
     out.firstBeatSeconds = tempo.firstBeatSeconds;
+
+    const metrics::Loudness loudness = metrics::measureLoudness(stereo.data(), frames);
+    out.samplePeak = loudness.samplePeak;
+    out.loudnessLufs = loudness.valid ? loudness.integratedLufs
+                                      : std::numeric_limits<double>::quiet_NaN();
+    const metrics::AudibleRange range =
+            metrics::findAudibleRange(stereo.data(), frames, DjMixerCore::kSampleRate);
+    out.hasAudibleRange = range.valid;
+    out.audibleStartSeconds = range.startSeconds;
+    out.audibleEndSeconds = range.endSeconds;
     return true;
+}
+
+TrackInfo makeTrackInfo(const SongAnalysis &a, double manualStart, double manualEnd,
+                        bool autoTrim) {
+    TrackInfo t;
+    t.durationSeconds = a.durationSeconds;
+    t.bpm = a.bpm;
+    t.bpmConfidence = a.confidence;
+    t.firstBeatSeconds = a.firstBeatSeconds;
+    t.loudnessLufs = a.loudnessLufs;
+    t.samplePeak = a.samplePeak;
+
+    constexpr double kMinStartCut = 0.3;
+    constexpr double kMinEndCut = 0.5;
+    if (manualStart >= 0.0) {
+        t.trimStartSeconds = manualStart;
+    } else if (autoTrim && a.hasAudibleRange && a.audibleStartSeconds > kMinStartCut) {
+        t.trimStartSeconds = a.audibleStartSeconds;
+    }
+    if (manualEnd > 0.0) {
+        t.trimEndSeconds = manualEnd;
+    } else if (autoTrim && a.hasAudibleRange &&
+               a.audibleEndSeconds < a.durationSeconds - kMinEndCut) {
+        t.trimEndSeconds = a.audibleEndSeconds;
+    }
+    return t;
 }
 
 struct MixJob::Impl {

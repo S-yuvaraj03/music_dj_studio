@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,7 +19,22 @@ struct SongAnalysis {
     double bpm = 0.0;
     double confidence = 0.0;
     double firstBeatSeconds = 0.0;
+    /// Integrated loudness (LUFS); NaN when the song is silent.
+    double loudnessLufs = std::numeric_limits<double>::quiet_NaN();
+    double samplePeak = 0.0;
+    /// Where the song really starts and ends (silence cut from both ends).
+    bool hasAudibleRange = false;
+    double audibleStartSeconds = 0.0;
+    double audibleEndSeconds = 0.0;
 };
+
+/// Turns an analysis into what the planner takes: which part of the song to
+/// use. A manual trim ([manualStart] / [manualEnd] in seconds, negative =
+/// none) wins; otherwise, if [autoTrim] is on, the silence at the ends is
+/// cut (only where it is worth it: more than 0.3 s at the start, 0.5 s at
+/// the end).
+TrackInfo makeTrackInfo(const SongAnalysis &analysis, double manualStartSeconds,
+                        double manualEndSeconds, bool autoTrim);
 
 /// Resamples a decoder's raw output (any sample rate, mono or stereo) to the
 /// engine format and finds its tempo. False for unusable audio.

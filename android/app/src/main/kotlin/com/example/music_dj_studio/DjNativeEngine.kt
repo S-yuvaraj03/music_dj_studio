@@ -52,6 +52,20 @@ object DjNativeEngine {
     /// Sweep filter: -1 = low-pass, 0 = off, +1 = high-pass.
     external fun nativeSetDeckFilter(deckIndex: Int, value: Float)
 
+    /// Eject: takes the song off the deck and gives its memory back.
+    external fun nativeUnloadTrack(deckIndex: Int)
+
+    /// The deck's send effect. [type]: 0 echo, 1 reverb, 2 flanger. [param]: the
+    /// echo time in seconds, the reverb room size 0..1, or the flanger's seconds
+    /// per sweep. [amount] 0..1. Switching it off lets the echoes ring out.
+    external fun nativeSetEffect(
+        deckIndex: Int,
+        type: Int,
+        param: Float,
+        amount: Float,
+        enabled: Boolean
+    )
+
     /// Loop [lengthSeconds] of the track from [startSeconds] (track time).
     external fun nativeSetDeckLoop(deckIndex: Int, startSeconds: Double, lengthSeconds: Double)
     external fun nativeClearDeckLoop(deckIndex: Int)

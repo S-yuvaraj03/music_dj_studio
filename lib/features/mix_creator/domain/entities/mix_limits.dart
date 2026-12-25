@@ -5,4 +5,7 @@ abstract final class MixLimits {
   static const double minTransitionSeconds = 4;
   static const double maxTransitionSeconds = 30;
   static const double defaultTransitionSeconds = 12;
+
+  /// The shortest part of a song a trim may leave.
+  static const double minPartSeconds = 10;
 }

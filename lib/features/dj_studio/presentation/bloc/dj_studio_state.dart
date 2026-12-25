@@ -3,6 +3,8 @@ import 'package:equatable/equatable.dart';
 import '../../../../core/error/failures.dart';
 import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
+import '../../domain/entities/beat_grid.dart';
+import '../../domain/entities/deck_effect.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/dj_deck_state.dart';
 import '../../domain/entities/deck_page.dart';
@@ -22,6 +24,8 @@ class DjDeckViewState extends Equatable {
     this.bpmOctave = 0,
     this.eq = const EqSettings(),
     this.filter = 0.0,
+    this.effect = const DeckEffectSettings(),
+    this.quantize = false,
     this.page = DeckPage.transport,
     this.cues = const HotCues(),
     this.loopBeats,
@@ -53,10 +57,16 @@ class DjDeckViewState extends Equatable {
   /// Sweep filter: -1 = low-pass, 0 = off, +1 = high-pass.
   final double filter;
 
+  /// The deck's echo / reverb / flanger as the user set it.
+  final DeckEffectSettings effect;
+
+  /// Quantize: hot cues and loops snap to the nearest beat when they are set.
+  final bool quantize;
+
   /// Which controls the deck shows in its lower area.
   final DeckPage page;
 
-  /// The deck's hot cues for the track on it (kept for this session only).
+  /// The deck's hot cues for the track on it (saved with the song).
   final HotCues cues;
 
   /// Length in beats of the loop the user last asked for. Whether a loop is
@@ -80,6 +90,30 @@ class DjDeckViewState extends Equatable {
   bool get isPlaying => engine?.isPlaying ?? false;
   bool get isReversed => engine?.isReversed ?? false;
   bool get isLooping => engine?.isLooping ?? false;
+
+  /// The deck with its song taken off (eject): everything that belonged to
+  /// the song is gone; the deck's own settings (volume, speed, EQ, filter,
+  /// effect, quantize, page) stay as they were.
+  DjDeckViewState ejected() {
+    return DjDeckViewState(
+      channelGain: channelGain,
+      rate: rate,
+      eq: eq,
+      filter: filter,
+      effect: effect,
+      quantize: quantize,
+      page: page,
+    );
+  }
+
+  /// The song's beats, from its tempo (octave correction included) and first
+  /// beat; null when no tempo is known.
+  BeatGrid? get beatGrid {
+    final double? tempo = bpm;
+    final TrackAnalysis? a = analysis;
+    if (tempo == null || a == null) return null;
+    return BeatGrid(bpm: tempo, firstBeat: a.firstBeat);
+  }
 
   /// Track tempo after the user's octave correction; null when unknown.
   double? get bpm {
@@ -105,6 +139,8 @@ class DjDeckViewState extends Equatable {
     int? bpmOctave,
     EqSettings? eq,
     double? filter,
+    DeckEffectSettings? effect,
+    bool? quantize,
     DeckPage? page,
     HotCues? cues,
     double? loopBeats,
@@ -123,6 +159,8 @@ class DjDeckViewState extends Equatable {
       bpmOctave: bpmOctave ?? this.bpmOctave,
       eq: eq ?? this.eq,
       filter: filter ?? this.filter,
+      effect: effect ?? this.effect,
+      quantize: quantize ?? this.quantize,
       page: page ?? this.page,
       cues: cues ?? this.cues,
       loopBeats: loopBeats ?? this.loopBeats,
@@ -145,6 +183,8 @@ class DjDeckViewState extends Equatable {
         bpmOctave,
         eq,
         filter,
+        effect,
+        quantize,
         page,
         cues,
         loopBeats,

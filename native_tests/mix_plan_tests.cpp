@@ -224,6 +224,111 @@ int main() {
         CHECK(onlyNeutral, "a plain crossfade touches no EQ or filter (apart from putting them back to neutral)");
     }
 
+
+    std::printf("\n=== levelling (loudness matching) ===\n");
+    {
+        TrackInfo quiet = track(200); quiet.loudnessLufs = -30.0; quiet.samplePeak = 0.1;
+        TrackInfo loud = track(200); loud.loudnessLufs = -10.0; loud.samplePeak = 0.9;
+        const Plan p = planMix({quiet, loud}, Settings());
+        CHECK(std::fabs(p.trackTrim[0] - std::pow(10.0, 12.0 / 20.0)) < 1e-9, fmt("a song 14 LU below the -16 target is boosted, but by no more than 12 dB (gain %.3f)", p.trackTrim[0]));
+        CHECK(std::fabs(p.trackTrim[1] - std::pow(10.0, -6.0 / 20.0)) < 1e-9, fmt("a song 6 LU above the target is cut by 6 dB (gain %.3f)", p.trackTrim[1]));
+        const auto trims = eventsOf(p, EventType::kSetTrim);
+        const auto loads = eventsOf(p, EventType::kLoad);
+        size_t trimIndex = 0, loadIndex = 0;
+        for (size_t i = 0; i < p.events.size(); ++i) {
+            if (p.events[i].type == EventType::kSetTrim && p.events[i].deck == 1) trimIndex = i;
+            if (p.events[i].type == EventType::kLoad && p.events[i].deck == 1) loadIndex = i;
+        }
+        CHECK(trims.size() == 2 && trims[0].time == 0.0 && trims[0].deck == 0 && trims[1].deck == 1 && trims[1].time == loads[1].time && trimIndex < loadIndex,
+              "each song gets its gain set at the moment it is loaded - and before it is");
+        TrackInfo veryLoud = track(200); veryLoud.loudnessLufs = 8.0; veryLoud.samplePeak = 0.9;
+        TrackInfo veryQuiet = track(200); veryQuiet.loudnessLufs = -60.0; veryQuiet.samplePeak = 0.001;
+        const Plan q = planMix({veryLoud, veryQuiet}, Settings());
+        CHECK(std::fabs(q.trackTrim[0] - std::pow(10.0, -24.0 / 20.0)) < 1e-9 && std::fabs(q.trackTrim[1] - std::pow(10.0, 12.0 / 20.0)) < 1e-9, "cuts are limited to 24 dB and boosts to 12 dB, however far a song is from the target");
+        TrackInfo peaky = track(200); peaky.loudnessLufs = -26.0; peaky.samplePeak = 0.5;
+        const Plan r = planMix({peaky, track(200)}, Settings());
+        CHECK(std::fabs(r.trackTrim[0] - 0.97 / 0.5) < 1e-9, fmt("a song that needs +10 dB but peaks at 0.5 is only boosted until the peak reaches 0.97 (gain %.3f, not 3.162)", r.trackTrim[0]));
+        Settings off; off.normalizeLoudness = false;
+        const Plan o = planMix({quiet, loud}, off);
+        CHECK(o.trackTrim[0] == 1.0 && o.trackTrim[1] == 1.0, "with levelling off every gain is 1.0");
+        const Plan unknown = planMix({track(200), track(200)}, Settings());
+        CHECK(unknown.trackTrim[0] == 1.0 && unknown.trackTrim[1] == 1.0, "songs that were not measured (silent) are left alone");
+    }
+
+    std::printf("\n=== trimming: which part of a song is used ===\n");
+    {
+        TrackInfo a = track(200); a.trimStartSeconds = 10; a.trimEndSeconds = 100;
+        Settings s; s.transitionSeconds = 12;
+        const Plan p = planMix({a, track(200)}, s);
+        const auto loads = eventsOf(p, EventType::kLoad);
+        CHECK(loads[0].startPosition == 10.0 && p.trackRegionStart[0] == 10.0 && p.trackRegionEnd[0] == 100.0 && std::fabs(p.trackEnd[0] - 90.0) < 1e-9,
+              "a song trimmed to 0:10-1:40 starts at 10 s into the song and is over after 90 s of mix");
+        CHECK(std::fabs(p.transitions[0].start - (90.0 - 12.0 - 2.0)) < 1e-9, fmt("the transition is planned against the TRIMMED end (starts at %.1f s: 90 - 12 - 2)", p.transitions[0].start));
+        CHECK(std::fabs(p.totalSeconds - (76.0 + 200.0 + 1.0)) < 1e-9, "...and the mix lasts exactly as long as the plan says");
+        TrackInfo tooShort = track(200); tooShort.trimStartSeconds = 50; tooShort.trimEndSeconds = 52;
+        const Plan q = planMix({tooShort, track(200)}, s);
+        CHECK(q.trackRegionStart[0] == 0.0 && q.trackRegionEnd[0] == 200.0, "a trim that leaves 2 seconds is ignored: the whole song is used");
+        TrackInfo odd = track(200); odd.trimStartSeconds = -5; odd.trimEndSeconds = 999;
+        const Plan r = planMix({odd, track(200)}, s);
+        CHECK(r.trackRegionStart[0] == 0.0 && r.trackRegionEnd[0] == 200.0, "a start before 0 and an end past the song are clamped to the song");
+        TrackInfo nan = track(200); nan.trimStartSeconds = std::nan(""); nan.trimEndSeconds = std::nan("");
+        const Plan t = planMix({nan, track(200)}, s);
+        CHECK(t.trackRegionStart[0] == 0.0 && t.trackRegionEnd[0] == 200.0, "NaN trims are ignored");
+    }
+    {
+        TrackInfo out = track(200, 120, 0.10); out.trimStartSeconds = 20; out.trimEndSeconds = 150;
+        TrackInfo in = track(200, 124, 0.37); in.trimStartSeconds = 30;
+        Settings s; s.transitionSeconds = 12;
+        const Plan p = planMix({out, in}, s);
+        const TransitionInfo &t = p.transitions[0];
+        CHECK(t.beatMatched && t.incomingStartPosition >= 30.0 && t.incomingStartPosition < 30.0 + 60.0 / 124.0 + 1e-9 &&
+                      std::fabs(std::round((t.incomingStartPosition - 0.37) / (60.0 / 124.0)) * (60.0 / 124.0) + 0.37 - t.incomingStartPosition) < 1e-9,
+              fmt("the incoming song starts on its first beat at or after its trim start (%.4f s, on or after 30)", t.incomingStartPosition));
+        double worst = 0;
+        for (int m = 0; m < 40; ++m) {
+            const double incoming = t.start + m * (60.0 / 124.0) / t.incomingRate;           // timeline
+            const double outgoingBeats = (incoming - (0.10 - 20.0)) / 0.5;                    // outgoing beat k at 0.10 - 20 + 0.5 k
+            worst = std::fmax(worst, std::fabs((outgoingBeats - std::round(outgoingBeats)) * 0.5));
+        }
+        CHECK(worst < 1e-9, fmt("with BOTH songs trimmed the beat grids still coincide (worst miss %.1e s)", worst));
+    }
+    {
+        TrackInfo a = track(200); a.trimStartSeconds = 10;
+        const auto gains = eventsOf(planMix({a, track(200)}, Settings()), EventType::kSetGain, 0);
+        bool rising = !gains.empty();
+        for (size_t i = 1; i < gains.size(); ++i) if (gains[i].value < gains[i - 1].value) rising = false;
+        CHECK(!gains.empty() && gains.front().time == 0.0 && gains.front().value == 0.0 && std::fabs(gains.back().time - 1.0) < 1e-9 && gains.back().value == 1.0 && rising,
+              "a first song that starts 10 s in fades in over 1 s: gain 0 at the start, rising steadily to 1.0");
+        TrackInfo b = track(200); b.trimStartSeconds = 0.2;
+        CHECK(eventsOf(planMix({b, track(200)}, Settings()), EventType::kSetGain, 0).empty() && eventsOf(planMix({track(200), track(200)}, Settings()), EventType::kSetGain, 0).empty(),
+              "no fade-in when the song starts at 0:00 (or is cut by under 0.3 s)");
+        TrackInfo c = track(200); c.trimStartSeconds = 10;
+        Settings noFade; noFade.startFadeSeconds = 0;
+        CHECK(eventsOf(planMix({c, track(200)}, noFade), EventType::kSetGain, 0).empty(), "a fade length of 0 turns the fade-in off");
+    }
+    {
+        TrackInfo last = track(200); last.trimEndSeconds = 150;
+        const Plan p = planMix({track(200), last}, Settings());
+        const auto gains = eventsOf(p, EventType::kSetGain, 1);
+        const auto pauses = eventsOf(p, EventType::kPause, 1);
+        CHECK(!gains.empty() && gains.front().value == 1.0 && std::fabs(gains.front().time - (p.trackEnd[1] - 3.0)) < 1e-9 && gains.back().value == 0.0 && std::fabs(gains.back().time - p.trackEnd[1]) < 1e-9,
+              "a last song cut at 2:30 fades out over its final 3 s: gain 1.0 -> 0.0, ending exactly where the song ends");
+        CHECK(pauses.size() == 1 && std::fabs(pauses[0].time - p.trackEnd[1]) < 1e-9, "...and is stopped there, so none of the rest of the song leaks into the tail");
+        const Plan natural = planMix({track(200), track(200)}, Settings());
+        CHECK(eventsOf(natural, EventType::kSetGain, 1).empty() && eventsOf(natural, EventType::kPause, 1).empty(), "a last song that plays to its natural end gets no fade and no stop");
+    }
+    {
+        TrackInfo a = track(200); a.trimStartSeconds = 5; a.trimEndSeconds = 150;
+        TrackInfo b = track(180); b.trimStartSeconds = 20; b.trimEndSeconds = 160;
+        TrackInfo c = track(220); c.trimEndSeconds = 170;
+        Settings s; s.transitionSeconds = 10;
+        const Plan p = planMix({a, b, c}, s);
+        const double expected = (145.0 + 140.0 + 170.0) - 2 * (10.0 + 2.0) + 1.0;
+        CHECK(std::fabs(p.totalSeconds - expected) < 1e-9, fmt("three trimmed songs: the mix is %.1f s = their parts (455) minus 2 x (10 + 2) plus the 1 s tail", p.totalSeconds));
+        bool inRange = true, sorted = sortedByTime(p);
+        for (const Event &e : p.events) if (e.time < 0 || e.time > p.totalSeconds + 1e-9) inRange = false;
+        CHECK(inRange && sorted, "every event is inside the mix and in order");
+    }
     std::printf("\n%s (%d failure%s)\n", g_failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED", g_failures, g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;
 }

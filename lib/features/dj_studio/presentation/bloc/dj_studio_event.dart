@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
+import '../../domain/entities/deck_effect.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/deck_page.dart';
 import '../../domain/entities/dj_deck_state.dart';
@@ -206,6 +207,37 @@ final class DjFilterChanged extends DjStudioEvent {
 
   @override
   List<Object?> get props => <Object?>[deck, value];
+}
+
+/// Eject: the user took the song off a deck.
+final class DjDeckEjected extends DjStudioEvent {
+  const DjDeckEjected(this.deck);
+
+  final DeckId deck;
+
+  @override
+  List<Object?> get props => <Object?>[deck];
+}
+
+/// Quantize switched on or off for a deck.
+final class DjQuantizeToggled extends DjStudioEvent {
+  const DjQuantizeToggled({required this.deck});
+
+  final DeckId deck;
+
+  @override
+  List<Object?> get props => <Object?>[deck];
+}
+
+/// The user changed a deck's effect (type, on/off, amount or its setting).
+final class DjEffectChanged extends DjStudioEvent {
+  const DjEffectChanged({required this.deck, required this.settings});
+
+  final DeckId deck;
+  final DeckEffectSettings settings;
+
+  @override
+  List<Object?> get props => <Object?>[deck, settings];
 }
 
 /// Switch [deck]'s lower area to [page] (selecting the page that is already

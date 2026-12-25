@@ -6,6 +6,7 @@ import '../../../../core/error/failures.dart';
 import '../../../../core/error/result.dart';
 import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/crossfader_curve.dart';
+import '../../domain/entities/deck_effect.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/dj_deck_state.dart';
 import '../../domain/entities/dj_levels.dart';
@@ -118,6 +119,22 @@ class DjEngineRepositoryImpl implements DjEngineRepository {
   @override
   Future<Result<void>> setFilter(DeckId deck, double value) =>
       _guarded(() => _native.setFilter(deck.index, value));
+
+  @override
+  Future<Result<void>> unloadTrack(DeckId deck) =>
+      _guarded(() => _native.unloadTrack(deck.index));
+
+  @override
+  Future<Result<void>> setDeckEffect(
+    DeckId deck,
+    DeckEffectType type,
+    double param,
+    double amount,
+    bool enabled,
+  ) =>
+      _guarded(
+        () => _native.setEffect(deck.index, type.index, param, amount, enabled),
+      );
 
   @override
   Future<Result<void>> setLoop(DeckId deck, Duration start, Duration length) =>

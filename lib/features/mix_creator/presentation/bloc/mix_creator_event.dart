@@ -47,6 +47,34 @@ final class MixLengthChanged extends MixCreatorEvent {
   final double seconds;
 }
 
+/// The user chose which part of song [index] to use.
+final class MixSongTrimmed extends MixCreatorEvent {
+  const MixSongTrimmed(this.index, {required this.start, required this.end});
+
+  final int index;
+  final double start;
+  final double end;
+}
+
+/// Use the whole of song [index] again.
+final class MixSongTrimCleared extends MixCreatorEvent {
+  const MixSongTrimCleared(this.index);
+
+  final int index;
+}
+
+final class MixNormalizeChanged extends MixCreatorEvent {
+  const MixNormalizeChanged({required this.enabled});
+
+  final bool enabled;
+}
+
+final class MixAutoTrimChanged extends MixCreatorEvent {
+  const MixAutoTrimChanged({required this.enabled});
+
+  final bool enabled;
+}
+
 final class MixBeatMatchChanged extends MixCreatorEvent {
   const MixBeatMatchChanged({required this.enabled});
 

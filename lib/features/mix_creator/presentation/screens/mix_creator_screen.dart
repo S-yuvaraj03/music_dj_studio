@@ -8,6 +8,7 @@ import '../../../library/domain/entities/track.dart';
 import '../../domain/entities/mix_estimate.dart';
 import '../../domain/entities/mix_limits.dart';
 import '../../domain/entities/mix_progress.dart';
+import '../../domain/entities/mix_song.dart';
 import '../../domain/entities/mix_transition_style.dart';
 import '../bloc/mix_creator_bloc.dart';
 import '../bloc/mix_creator_event.dart';
@@ -71,7 +72,7 @@ class _EditorBody extends StatelessWidget {
   Future<void> _addSong(BuildContext context) async {
     final MixCreatorBloc bloc = context.read<MixCreatorBloc>();
     final List<Track> choices = state.availableTracks
-        .where((Track t) => !state.songs.any((Track s) => s.id == t.id))
+        .where((Track t) => !state.songs.any((MixSong s) => s.track.id == t.id))
         .toList();
     final Track? picked = await showTrackPickerDialog(context, choices);
     if (picked != null) bloc.add(MixSongAdded(picked));
@@ -81,7 +82,7 @@ class _EditorBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final MixCreatorBloc bloc = context.read<MixCreatorBloc>();
-    final List<Track> songs = state.songs;
+    final List<MixSong> songs = state.songs;
     final double length = state.settings.transitionSeconds;
 
     return ListView(
@@ -157,6 +158,29 @@ class _EditorBody extends StatelessWidget {
           onChanged: (bool value) =>
               bloc.add(MixBeatMatchChanged(enabled: value)),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Level the volume'),
+          subtitle: const Text(
+            'Brings every song to about the same loudness (the level '
+            'streaming services use), so a quiet song does not follow a '
+            'loud one.',
+          ),
+          value: state.settings.normalizeLoudness,
+          onChanged: (bool value) =>
+              bloc.add(MixNormalizeChanged(enabled: value)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Cut silence at the ends'),
+          subtitle: const Text(
+            'Removes silent intros and endings from songs you have not '
+            'trimmed yourself.',
+          ),
+          value: state.settings.autoTrim,
+          onChanged: (bool value) =>
+              bloc.add(MixAutoTrimChanged(enabled: value)),
+        ),
         const SizedBox(height: AppConstants.spacingMd),
         if (songs.length >= MixLimits.minSongs) ...<Widget>[
           _EstimateText(songs: songs, state: state),
@@ -183,7 +207,7 @@ class _EditorBody extends StatelessWidget {
 class _EstimateText extends StatelessWidget {
   const _EstimateText({required this.songs, required this.state});
 
-  final List<Track> songs;
+  final List<MixSong> songs;
   final MixCreatorState state;
 
   @override
@@ -206,45 +230,221 @@ class _SongRow extends StatelessWidget {
   });
 
   final int index;
-  final Track song;
+  final MixSong song;
   final bool isFirst;
   final bool isLast;
+
+  Future<void> _editTrim(BuildContext context) async {
+    final MixCreatorBloc bloc = context.read<MixCreatorBloc>();
+    final _TrimChoice? choice = await showModalBottomSheet<_TrimChoice>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) => _TrimSheet(song: song),
+    );
+    if (choice == null) return;
+    if (choice.useWholeSong) {
+      bloc.add(MixSongTrimCleared(index));
+    } else {
+      bloc.add(MixSongTrimmed(index, start: choice.start, end: choice.end));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final MixCreatorBloc bloc = context.read<MixCreatorBloc>();
+    final bool canTrim = song.durationSeconds >= 2 * MixLimits.minPartSeconds;
     return Card(
       margin: const EdgeInsets.only(bottom: AppConstants.spacingSm),
-      child: ListTile(
-        leading: CircleAvatar(child: Text('${index + 1}')),
-        title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          song.artist,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+      child: Column(
+        children: <Widget>[
+          ListTile(
+            leading: CircleAvatar(child: Text('${index + 1}')),
+            title: Text(
+              song.track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  song.track.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (song.hasTrim)
+                  Text(
+                    'Plays ${_formatDuration(Duration(seconds: song.startSeconds.round()))}'
+                    ' – ${_formatDuration(Duration(seconds: song.endSeconds.round()))}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+              ],
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                IconButton(
+                  tooltip: 'Move up',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.arrow_upward),
+                  onPressed:
+                      isFirst ? null : () => bloc.add(MixSongMovedUp(index)),
+                ),
+                IconButton(
+                  tooltip: 'Move down',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.arrow_downward),
+                  onPressed:
+                      isLast ? null : () => bloc.add(MixSongMovedDown(index)),
+                ),
+                IconButton(
+                  tooltip: 'Remove',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close),
+                  onPressed: () => bloc.add(MixSongRemoved(index)),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: AppConstants.spacingSm),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                children: <Widget>[
+                  TextButton.icon(
+                    onPressed: canTrim ? () => _editTrim(context) : null,
+                    icon: const Icon(Icons.content_cut, size: 18),
+                    label: Text(song.hasTrim ? 'Change trim' : 'Trim'),
+                  ),
+                  if (song.hasTrim)
+                    TextButton(
+                      onPressed: () => bloc.add(MixSongTrimCleared(index)),
+                      child: const Text('Use whole song'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What the trim sheet hands back: a new part, or "use the whole song".
+class _TrimChoice {
+  const _TrimChoice({required this.start, required this.end})
+      : useWholeSong = false;
+
+  const _TrimChoice.wholeSong()
+      : start = 0,
+        end = 0,
+        useWholeSong = true;
+
+  final double start;
+  final double end;
+  final bool useWholeSong;
+}
+
+class _TrimSheet extends StatefulWidget {
+  const _TrimSheet({required this.song});
+
+  final MixSong song;
+
+  @override
+  State<_TrimSheet> createState() => _TrimSheetState();
+}
+
+class _TrimSheetState extends State<_TrimSheet> {
+  late RangeValues _values;
+
+  @override
+  void initState() {
+    super.initState();
+    final double length = widget.song.durationSeconds;
+    _values = RangeValues(
+      widget.song.startSeconds.clamp(0.0, length),
+      widget.song.endSeconds.clamp(0.0, length),
+    );
+  }
+
+  String _at(double seconds) =>
+      _formatDuration(Duration(seconds: seconds.round()));
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final double length = widget.song.durationSeconds;
+    final double played = _values.end - _values.start;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppConstants.spacingMd,
+          AppConstants.spacingMd,
+          AppConstants.spacingMd,
+          AppConstants.spacingMd + MediaQuery.of(context).viewInsets.bottom,
         ),
-        trailing: Row(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            IconButton(
-              tooltip: 'Move up',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.arrow_upward),
-              onPressed:
-                  isFirst ? null : () => bloc.add(MixSongMovedUp(index)),
+            Text('Trim', style: text.titleLarge),
+            Text(
+              widget.song.track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            IconButton(
-              tooltip: 'Move down',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.arrow_downward),
-              onPressed:
-                  isLast ? null : () => bloc.add(MixSongMovedDown(index)),
+            const SizedBox(height: AppConstants.spacingMd),
+            RangeSlider(
+              values: _values,
+              max: length,
+              divisions: length.round(),
+              labels: RangeLabels(_at(_values.start), _at(_values.end)),
+              onChanged: (RangeValues values) {
+                // Keep a usable part: the handles stop at the minimum gap.
+                if (values.end - values.start < MixLimits.minPartSeconds) {
+                  return;
+                }
+                setState(() => _values = values);
+              },
             ),
-            IconButton(
-              tooltip: 'Remove',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.close),
-              onPressed: () => bloc.add(MixSongRemoved(index)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Text('Start  ${_at(_values.start)}'),
+                Text('End  ${_at(_values.end)}'),
+              ],
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            Text(
+              'Plays ${_at(played)} of ${_at(length)}. A song you cut is '
+              'faded in or out where it needs it.',
+              style: text.bodySmall,
+            ),
+            const SizedBox(height: AppConstants.spacingMd),
+            Row(
+              children: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(context)
+                      .pop(const _TrimChoice.wholeSong()),
+                  child: const Text('Use whole song'),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(
+                    _TrimChoice(start: _values.start, end: _values.end),
+                  ),
+                  child: const Text('Apply'),
+                ),
+              ],
             ),
           ],
         ),

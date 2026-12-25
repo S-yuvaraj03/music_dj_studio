@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../library/domain/entities/track.dart';
+import '../../../library/presentation/widgets/track_art.dart';
 import '../../domain/entities/deck_id.dart';
 import '../../domain/entities/deck_page.dart';
 import '../../domain/entities/dj_limits.dart';
@@ -9,6 +10,7 @@ import '../bloc/dj_studio_bloc.dart';
 import '../bloc/dj_studio_event.dart';
 import '../bloc/dj_studio_state.dart';
 import 'deck_cue_panel.dart';
+import 'deck_effects_panel.dart';
 import 'deck_fx_panel.dart';
 import 'deck_waveform.dart';
 import 'track_picker_dialog.dart';
@@ -48,7 +50,7 @@ class DeckPanel extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _DeckHeader(deck: deck, track: view.track),
+                  _DeckHeader(deck: deck, view: view),
                   const SizedBox(height: 8),
                   if (view.hasTrack) ...<Widget>[
                     _TempoRow(
@@ -93,6 +95,8 @@ class DeckPanel extends StatelessWidget {
                       DeckFxPanel(deck: deck, view: view)
                     else if (view.page == DeckPage.cues)
                       DeckCuePanel(deck: deck, view: view)
+                    else if (view.page == DeckPage.effects)
+                      DeckEffectsPanel(deck: deck, view: view)
                     else ...<Widget>[
                     DeckWaveform(deck: deck, view: view),
                     Row(
@@ -165,30 +169,55 @@ class DeckPanel extends StatelessWidget {
 }
 
 class _DeckHeader extends StatelessWidget {
-  const _DeckHeader({required this.deck, required this.track});
+  const _DeckHeader({required this.deck, required this.view});
 
   final DeckId deck;
-  final Track? track;
+  final DjDeckViewState view;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final Track? track = view.track;
+    return Row(
       children: <Widget>[
-        Text(_deckLabel(deck), style: text.labelLarge),
-        Text(
-          track?.title ?? 'No track loaded',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: text.titleSmall,
+        if (track != null)
+          TrackArt(
+            albumArtUri: track.albumArtUri,
+            trackId: track.id,
+            size: 44,
+          )
+        else
+          Icon(Icons.album_outlined, size: 44, color: text.bodySmall?.color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(_deckLabel(deck), style: text.labelLarge),
+              Text(
+                track?.title ?? 'No track loaded',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.titleSmall,
+              ),
+              if (track != null)
+                Text(
+                  track.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall,
+                ),
+            ],
+          ),
         ),
         if (track != null)
-          Text(
-            track!.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.bodySmall,
+          IconButton(
+            tooltip: 'Eject',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.eject),
+            onPressed: view.isLoading
+                ? null
+                : () => context.read<DjStudioBloc>().add(DjDeckEjected(deck)),
           ),
       ],
     );
@@ -332,6 +361,31 @@ class _PerformanceRow extends StatelessWidget {
           onSelected: (_) => bloc.add(
             DjDeckPageSelected(deck: deck, page: DeckPage.cues),
           ),
+        ),
+        FilterChip(
+          label: const Text('FX'),
+          labelStyle: chipText,
+          labelPadding: chipLabelPadding,
+          visualDensity: VisualDensity.compact,
+          showCheckmark: false,
+          // Lit while the deck's effect is sounding, so it can be seen from
+          // the other pages too.
+          selected: view.page == DeckPage.effects || view.effect.enabled,
+          onSelected: (_) => bloc.add(
+            DjDeckPageSelected(deck: deck, page: DeckPage.effects),
+          ),
+        ),
+        FilterChip(
+          label: const Text('QNT'),
+          labelStyle: chipText,
+          labelPadding: chipLabelPadding,
+          visualDensity: VisualDensity.compact,
+          showCheckmark: false,
+          selected: view.quantize,
+          // Needs the song's beats: without a tempo there is nothing to snap to.
+          onSelected: view.beatGrid == null
+              ? null
+              : (_) => bloc.add(DjQuantizeToggled(deck: deck)),
         ),
       ],
     );

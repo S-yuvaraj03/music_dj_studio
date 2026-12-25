@@ -64,6 +64,9 @@ MixRenderer::Apply MixRenderer::applyEvent(const Event &e) {
         case EventType::kSetFilter:
             mCore.setFilter(e.deck, static_cast<float>(e.value));
             break;
+        case EventType::kSetTrim:
+            mCore.setTrim(e.deck, static_cast<float>(e.value));
+            break;
     }
     return Apply::kApplied;
 }

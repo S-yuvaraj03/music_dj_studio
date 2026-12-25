@@ -170,6 +170,25 @@ Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetEqKill(
     if (DjAudioEngine *e = existingEngine()) e->setEqKill(deckIndex, band, kill == JNI_TRUE);
 }
 
+/// Eject: takes the song off the deck and frees its memory.
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeUnloadTrack(
+        JNIEnv *env, jobject thiz, jint deckIndex) {
+    if (DjAudioEngine *e = existingEngine()) e->unloadTrack(deckIndex);
+}
+
+/// The deck's send effect: [type] 0 echo, 1 reverb, 2 flanger. [param] is the
+/// echo time in seconds, the reverb room size 0..1, or the flanger's seconds
+/// per sweep (see dj_effects.h).
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetEffect(
+        JNIEnv *env, jobject thiz, jint deckIndex, jint type, jfloat param, jfloat amount,
+        jboolean enabled) {
+    if (DjAudioEngine *e = existingEngine()) {
+        e->setEffect(deckIndex, type, param, amount, enabled == JNI_TRUE);
+    }
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_music_1dj_1studio_DjNativeEngine_nativeSetDeckFilter(
         JNIEnv *env, jobject thiz, jint deckIndex, jfloat value) {
@@ -225,12 +244,14 @@ namespace {
 mix::MixJob *jobOf(jlong handle) { return reinterpret_cast<mix::MixJob *>(handle); }
 }  // namespace
 
-/// [duration seconds, bpm (0 = unknown), confidence, first beat seconds]; all
-/// zero when the audio cannot be used.
+/// 8 numbers: [duration seconds, bpm (0 = unknown), confidence, first beat
+/// seconds, loudness LUFS (NaN = silent), loudest sample, audible start,
+/// audible end (end <= start = none found)]. All zero when the audio cannot
+/// be used.
 extern "C" JNIEXPORT jdoubleArray JNICALL
 Java_com_example_music_1dj_1studio_MixNative_nativeAnalyzeSong(
         JNIEnv *env, jobject thiz, jfloatArray pcmData, jint sampleRate, jint channelCount) {
-    jdouble values[4] = {0.0, 0.0, 0.0, 0.0};
+    jdouble values[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
     jfloat *elements = env->GetFloatArrayElements(pcmData, nullptr);
     if (elements != nullptr) {
         mix::SongAnalysis analysis;
@@ -240,34 +261,45 @@ Java_com_example_music_1dj_1studio_MixNative_nativeAnalyzeSong(
             values[1] = analysis.bpm;
             values[2] = analysis.confidence;
             values[3] = analysis.firstBeatSeconds;
+            values[4] = analysis.loudnessLufs;
+            values[5] = analysis.samplePeak;
+            values[6] = analysis.hasAudibleRange ? analysis.audibleStartSeconds : 0.0;
+            values[7] = analysis.hasAudibleRange ? analysis.audibleEndSeconds : 0.0;
         }
         env->ReleaseFloatArrayElements(pcmData, elements, JNI_ABORT);
     }
-    jdoubleArray result = env->NewDoubleArray(4);
-    if (result != nullptr) env->SetDoubleArrayRegion(result, 0, 4, values);
+    jdoubleArray result = env->NewDoubleArray(8);
+    if (result != nullptr) env->SetDoubleArrayRegion(result, 0, 8, values);
     return result;
 }
 
-/// [songs]: 4 numbers per song (duration, bpm, confidence, first beat), in
-/// mix order. Returns a handle (never 0 unless the arguments are unusable);
-/// a job that could not start reports it through nativeMixStep / nativeMixError.
+/// [songs]: 10 numbers per song, in mix order - the 8 from nativeAnalyzeSong,
+/// then the manual trim start and end in seconds (negative = none chosen).
+/// Returns a handle (never 0 unless the arguments are unusable); a job that
+/// could not start reports it through nativeMixStep / nativeMixError.
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_example_music_1dj_1studio_MixNative_nativeMixBegin(
         JNIEnv *env, jobject thiz, jdoubleArray songs, jint style, jdouble transitionSeconds,
-        jboolean beatMatch, jstring wavPath) {
+        jboolean beatMatch, jboolean normalize, jboolean autoTrim, jstring wavPath) {
     if (songs == nullptr || wavPath == nullptr) return 0;
     const jsize count = env->GetArrayLength(songs);
-    if (count <= 0 || count % 4 != 0 || style < 0 || style > 2) return 0;
+    if (count <= 0 || count % 10 != 0 || style < 0 || style > 2) return 0;
     jdouble *values = env->GetDoubleArrayElements(songs, nullptr);
     if (values == nullptr) return 0;
     std::vector<mix::TrackInfo> infos;
-    for (jsize i = 0; i + 3 < count; i += 4) {
-        mix::TrackInfo info;
-        info.durationSeconds = values[i];
-        info.bpm = values[i + 1];
-        info.bpmConfidence = values[i + 2];
-        info.firstBeatSeconds = values[i + 3];
-        infos.push_back(info);
+    for (jsize i = 0; i + 9 < count; i += 10) {
+        mix::SongAnalysis analysis;
+        analysis.durationSeconds = values[i];
+        analysis.bpm = values[i + 1];
+        analysis.confidence = values[i + 2];
+        analysis.firstBeatSeconds = values[i + 3];
+        analysis.loudnessLufs = values[i + 4];
+        analysis.samplePeak = values[i + 5];
+        analysis.hasAudibleRange = values[i + 7] > values[i + 6];
+        analysis.audibleStartSeconds = values[i + 6];
+        analysis.audibleEndSeconds = values[i + 7];
+        infos.push_back(mix::makeTrackInfo(analysis, values[i + 8], values[i + 9],
+                                           autoTrim == JNI_TRUE));
     }
     env->ReleaseDoubleArrayElements(songs, values, JNI_ABORT);
 
@@ -280,6 +312,7 @@ Java_com_example_music_1dj_1studio_MixNative_nativeMixBegin(
     settings.style = static_cast<mix::TransitionStyle>(style);
     settings.transitionSeconds = transitionSeconds;
     settings.beatMatch = beatMatch == JNI_TRUE;
+    settings.normalizeLoudness = normalize == JNI_TRUE;
 
     auto *job = new mix::MixJob();
     job->begin(infos, settings, path);

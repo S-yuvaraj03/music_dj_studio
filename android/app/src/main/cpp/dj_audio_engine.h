@@ -48,6 +48,8 @@ public:
     void setEqGain(int deckIndex, int band, float gainDb) { mCore.setEqGain(deckIndex, band, gainDb); }
     void setEqKill(int deckIndex, int band, bool kill) { mCore.setEqKill(deckIndex, band, kill); }
     void setFilter(int deckIndex, float value) { mCore.setFilter(deckIndex, value); }
+    void setEffect(int deckIndex, int type, float param, float amount, bool enabled) { mCore.setEffect(deckIndex, type, param, amount, enabled); }
+    void unloadTrack(int deckIndex) { mCore.unloadTrack(deckIndex); }
     void setLoop(int deckIndex, double startSeconds, double lengthSeconds) { mCore.setLoop(deckIndex, startSeconds, lengthSeconds); }
     void clearLoop(int deckIndex) { mCore.clearLoop(deckIndex); }
     std::vector<float> getWaveform(int deckIndex) { return mCore.getWaveform(deckIndex); }

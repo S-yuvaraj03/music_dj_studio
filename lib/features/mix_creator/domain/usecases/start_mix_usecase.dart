@@ -1,13 +1,13 @@
 import '../../../../core/error/result.dart';
 import '../../../../core/usecase/usecase.dart';
-import '../../../library/domain/entities/track.dart';
 import '../entities/mix_settings.dart';
+import '../entities/mix_song.dart';
 import '../repositories/mix_creator_repository.dart';
 
 class StartMixParams {
   const StartMixParams({required this.songs, required this.settings});
 
-  final List<Track> songs;
+  final List<MixSong> songs;
   final MixSettings settings;
 }
 

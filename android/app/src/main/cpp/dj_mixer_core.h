@@ -8,6 +8,7 @@
 
 #include "bpm_detector.h"
 #include "sfx_synth.h"
+#include "dj_effects.h"
 #include "dj_filters.h"
 #include "waveform.h"
 
@@ -137,6 +138,24 @@ public:
     /// deck index, an empty or odd-length buffer, or a non-finite start.
     bool loadPreparedTrack(int deckIndex, std::vector<float> &&stereoAtEngineRate,
                            double startSeconds, bool playNow, bool analyze);
+
+    /// A fixed gain for the song on [deckIndex], on top of the volume and the
+    /// crossfader: 1.0 = unchanged, up to 8.0 (+18 dB). Ignored for
+    /// non-finite values. Used by the mix renderer to level songs.
+    void setTrim(int deckIndex, float trim);
+
+    /// The send effect of [deckIndex]: [type] 0 echo, 1 reverb, 2 flanger;
+    /// [param] and [amount] as described in dj_effects.h; [enabled] switches
+    /// it on or off. Switching off lets the echoes / reverb ring out; they
+    /// keep sounding even if the deck is paused or its fader is pulled away.
+    void setEffect(int deckIndex, int type, float param, float amount, bool enabled);
+
+    /// Takes the song off [deckIndex] (eject): the deck stops at once, and the
+    /// memory of the decoded song is given back. The deck's EQ, filter,
+    /// volume and effect settings stay as they are, and an effect that is
+    /// still ringing keeps ringing. Callers that want no click pause the
+    /// deck first and let it fade (5 ms).
+    void unloadTrack(int deckIndex);
 
     static std::vector<float> resampleToEngineRate(
             const float *src, size_t sampleCount, int32_t srcChannels,
@@ -276,6 +295,10 @@ private:
         // each block, so slider moves never "step".
         float channelGain = 1.0f;
         float crossfaderGain = 1.0f;
+        // A fixed boost or cut for the song on this deck (1.0 = none). Only
+        // the mix renderer sets it, to level songs against each other; the
+        // live workspace leaves it at 1.0.
+        float trim = 1.0f;
         float appliedGain = 1.0f;
 
         // Playback rate: 1.0 = normal. appliedRate ramps toward
@@ -310,6 +333,9 @@ private:
         // Waveform for drawing, computed on load (see waveform.h).
         std::vector<float> waveform;
 
+        // The deck's send effect (echo / reverb / flanger).
+        DeckEffect effect;
+
         // Per-deck EQ and sweep filter.
         struct Fx {
             // Three-band crossover: each 4th-order Linkwitz-Riley split is
@@ -333,12 +359,17 @@ private:
         } fx;
 
         size_t totalFrames() const { return buffer.size() / kChannelCount; }
-        float targetGain() const { return channelGain * crossfaderGain; }
+        float targetGain() const { return channelGain * crossfaderGain * trim; }
         float signedTargetRate() const { return reverse ? -targetRate : targetRate; }
     };
 
     std::mutex mMutex;
     std::array<Deck, kDeckCount> mDecks;
+
+    /// Empties a deck of its song and everything that belongs to the song
+    /// (position, tempo analysis, waveform, loop, reverse / brake state),
+    /// giving the memory back. Its settings and effect are left alone.
+    static void clearSong(Deck &deck);
     std::array<float, kMaxRenderFrames * kChannelCount> mScratch{};
 
     // Meter state (see getLevels).
